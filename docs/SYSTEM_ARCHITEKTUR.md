@@ -1,426 +1,597 @@
 # Systemarchitektur & Schnittstellen
 
 **Projekt:** DIY Kinetischer Sandtisch
-**Status:** Entwurf / Planungsphase
-**Zweck:** Technisches Nachschlagewerk für das Projektteam. Zeigt, welche Ebene welche Aufgabe hat, welche Informationen an den Übergängen ausgetauscht werden und welche Werte dafür verbindlich festgelegt werden müssen.
-**Grundlage:** Analyse von `original-source/dune-weaver` (Dune Weaver) und der FluidNC-Konfigurationen.
-**Kurzfassung für das Team-Meeting:** siehe [`TEAM_HANDOUT.md`](./TEAM_HANDOUT.md)
+**Status:** Architektur festgelegt (Option A: Single-ESP32) — Detailwerte offen
+**Zweck:** Technisches Nachschlagewerk **und** Meeting-Unterlage. Oben die Kurzfassung mit Diagrammen, darunter die Details für Mechanik, Elektronik und Software.
+**Grundlage:** `original-source/dune-weaver` (Host-Konzept) und `original-source/dune-weaver-firmware` (FluidNC-Fork für genau diese Single-ESP32-Architektur).
+**Offene Werte / Aufgaben:** siehe [`SPEZIFIKATION_TODO.md`](./SPEZIFIKATION_TODO.md)
 **Quellennachweis:** siehe [`SOURCES.md`](./SOURCES.md)
 
-> **Hinweis zur Quellenangabe:** Alle hier beschriebenen Abläufe sind aus `original-source/dune-weaver` abgeleitet. Beim späteren Übernehmen von Code gilt die Belegpflicht aus `AGENTS.md`: exakter Originalpfad im Code-Kommentar **und** Eintrag in `docs/SOURCES.md`.
+> **Belegpflicht:** Alle hier beschriebenen Abläufe sind aus den beiden Referenz-Repositories abgeleitet. Beim späteren Übernehmen von Code gilt `AGENTS.md`: exakter Originalpfad im Code-Kommentar **und** Eintrag in `docs/SOURCES.md`.
+
+---
+
+## Auf einen Blick (für das Team-Meeting)
+
+**Ein Satz:** Der Nutzer bedient eine App oder den Browser, die App schickt per WLAN einen HTTP-Befehl an **einen einzigen ESP32**, und dieser ESP32 rechnet das Muster selbst in Motor-Schritte um, liest die Playlist von der SD-Karte und steuert zusätzlich die LEDs.
+
+### Block-Diagramm
+
+```mermaid
+flowchart TD
+    U["Nutzer<br/>Handy-App · Browser · Skript"] --> C1
+
+    subgraph L1["EBENE 1 · Client (nur Bedienung)"]
+        C1["UI<br/>Muster wählen · Playlist · Start/Stopp"]
+        C2["Status-Anzeige<br/>pollt /sand_status"]
+    end
+
+    C1 -- "S1 · WLAN / HTTP + JSON<br/>/command · /sand_* · /sd/..." --> E1
+
+    subgraph L2["EBENE 2 · ein ESP32 (MKS-DLC32 + FluidNC-Fork)"]
+        E1["HTTP-Server & JSON-API"]
+        E2["ThetaRho-Kinematik<br/>theta/rho → Motor-mm"]
+        E3["Muster-Ablauf & Playlists"]
+        E4["LED-Engine<br/>WS2812 / SK6812"]
+        E5[("SD-Karte<br/>Muster · Playlists · Logs")]
+        E1 --> E3
+        E3 --> E2
+        E1 --> E4
+        E3 <--> E5
+    end
+
+    E2 -- "S2 · STEP / DIR / ENABLE<br/>3,3-V-Logik" --> T1
+    E4 -- "LED-Daten (RMT)" --> LED1
+
+    subgraph L3["EBENE 3 · Hardware"]
+        T1["Motortreiber"]
+        T1 --> M1["Schrittmotoren"]
+        M1 --> M2["Riemen · Getriebe · Magnet<br/>zeichnen in den Sand"]
+        SW["Endschalter / Sensoren"] -. "Homing-Signal" .-> E2
+        LED1["LED-Streifen"]
+    end
+
+    C2 -. "GET /sand_status (~1 Hz)<br/>Position · Fortschritt · Fehler" .-> E1
+```
+
+### Typischer Ablauf
+
+```mermaid
+sequenceDiagram
+    actor N as Nutzer
+    participant APP as Client (App/Browser)
+    participant ESP as ESP32 (FluidNC-Fork)
+    participant SD as SD-Karte
+    participant MOT as Motoren & Mechanik
+
+    N->>APP: Muster starten
+    APP->>ESP: GET /command?plain=$Sand/Run=/patterns/x.thr
+    ESP->>SD: .thr-Datei öffnen
+    loop jede Zeile "theta rho"
+        SD-->>ESP: theta rho
+        ESP->>ESP: ThetaRho: theta/rho → Motor-Schritte
+        ESP->>MOT: STEP/DIR-Impulse
+    end
+    APP->>ESP: GET /sand_status (Poll ~1 Hz)
+    ESP-->>APP: state, theta, rho, progress, led
+    ESP-->>APP: state = Idle, progress = 1.0
+    APP-->>N: "Muster fertig"
+```
+
+### Die Entscheidungen, die noch offen sind
+
+1. **Board:** MKS-DLC32 V2.1 (ESP32, 4 MB) oder MKS DLC32 MAX (ESP32-S3, 8 MB)?
+2. **LED-Streifen:** Anzahl, Typ (WS2812B / SK6812 RGBW / WS2815) und Spannung (5 V / 12 V)?
+3. **Homing:** Sensor/Endschalter oder Crash gegen den Anschlag?
+
+> Diese und alle weiteren Werte werden in [`SPEZIFIKATION_TODO.md`](./SPEZIFIKATION_TODO.md) eingetragen.
 
 ---
 
 ## Inhaltsverzeichnis
 
-1. [Das System in drei Ebenen](#1-das-system-in-drei-ebenen-meta-überblick)
-2. [Die kritischen Schnittstellen](#2-die-kritischen-schnittstellen-was-wir-gemeinsam-abstimmen-müssen)
-3. [Schnittstellen-Vertrag (Checkliste)](#3-schnittstellen-vertrag-checkliste-für-unser-team)
-4. [Typischer Ablauf (Sequenz)](#4-typischer-ablauf-sequenz)
-5. [Fehlerfälle & Sicherheit](#5-fehlerfälle--sicherheit)
-6. [Offene Architektur-Entscheidungen](#6-offene-architektur-entscheidungen)
-7. [Begriffe kurz erklärt](#7-begriffe-kurz-erklärt)
-8. [Anhang A: Datenblatt-Vorlage (Mechanik ↔ Software)](#anhang-a-datenblatt-vorlage-mechanik--software)
-9. [Anhang B: Pinout-Vorlage (Elektronik ↔ Firmware)](#anhang-b-pinout-vorlage-elektronik--firmware)
-10. [Anhang C: Projekt-Landkarte](#anhang-c-projekt-landkarte)
-11. [Anhang D: Quellen-Beleg](#anhang-d-quellen-beleg)
+1. [Systemüberblick](#1-systemüberblick)
+2. [Schnittstelle S1: Client ⇄ ESP32](#2-schnittstelle-s1-client--esp32-httpjson)
+3. [Schnittstelle S2: ESP32 ⇄ Hardware](#3-schnittstelle-s2-esp32--hardware)
+4. [Firmware ⇄ Mechanik (ThetaRho)](#4-firmware--mechanik-thetarho)
+5. [Ablauf im Detail](#5-ablauf-im-detail)
+6. [Fehlerfälle & Sicherheit](#6-fehlerfälle--sicherheit)
+7. [Architektur-Entscheidungen](#7-architektur-entscheidungen)
+8. [Begriffe kurz erklärt](#8-begriffe-kurz-erklärt)
+- [Anhang A: Datenblatt-Vorlage](#anhang-a-datenblatt-vorlage-mechanik--firmware)
+- [Anhang B: Pinout-Vorlage](#anhang-b-pinout-vorlage-elektronik--firmware)
+- [Anhang C: Projekt-Landkarte](#anhang-c-projekt-landkarte)
+- [Anhang D: Quellen-Beleg](#anhang-d-quellen-beleg)
 
 ---
 
-## 1. Das System in drei Ebenen (Meta-Überblick)
+## 1. Systemüberblick
 
-Unser Tisch besteht aus drei Ebenen. Jede Ebene hat **eine klare Aufgabe** und spricht mit der Nachbarebene über eine **wohldefinierte Schnittstelle**.
+### 1.1 Drei Ebenen
 
-```
-        NUTZER
-          │  tippt / wählt Muster
-          ▼
-┌───────────────────────────────────────────────┐
-│ EBENE 1 — Bedienung & Muster-Logik            │
-│  - Oberfläche (Browser / Touchscreen / App)   │
-│  - Musterbibliothek, Playlists, Vorschau      │
-│  - Rechnet Muster (θ/ρ) in Maschinenbefehle   │
-│    (X/Y in mm) um                             │
-└───────────────────────────────────────────────┘
-          │  Schnittstelle S1: G-code + Status
-          │  (USB-Serial oder WLAN)
-          ▼
-┌───────────────────────────────────────────────┐
-│ EBENE 2 — Bewegungs-Steuerung                 │
-│  ESP32 mit FluidNC-Firmware                   │
-│  - nimmt G-code an ("fahre nach X/Y")         │
-│  - erzeugt Schritt-/Richtungssignale          │
-│  - liest Endschalter, meldet Status/Fehler    │
-│  - führt Referenzfahrt (Homing) aus           │
-└───────────────────────────────────────────────┘
-          │  Schnittstelle S2: elektrische Signale
-          │  STEP / DIR / ENABLE / Endschalter / LED
-          ▼
-┌───────────────────────────────────────────────┐
-│ EBENE 3 — Physische Hardware                  │
-│  Motortreiber → Schrittmotoren → Mechanik     │
-│  Endschalter, LED-Streifen, Sandfläche,       │
-│  Magnet/Kugel, Riemen, Getriebe               │
-└───────────────────────────────────────────────┘
-```
-
-### Ebene 1 — Bedienung & Muster-Logik (Software)
-
-Hier passiert alles „Denkerische“: Muster auswählen oder erzeugen, Playlists verwalten, Vorschau anzeigen, Fortschritt darstellen.
-
-**Wichtig:** In Dune Weaver rechnet bereits diese Ebene die Muster in Bewegung um. Der Mustergenerator liefert normalisierte **Polar-Koordinaten** `theta` (Winkel in rad) und `rho` (Abstand von der Mitte, 0…1). Die Software übersetzt sie in absolute **X/Y-Millimeter** und schickt diese als G-code an die Elektronik.
-
-> Quelle: `original-source/dune-weaver/modules/core/pattern_manager.py` → `MotionControlThread._move_polar_sync()`; `original-source/dune-weaver/README.md` (Abschnitt „Polar coordinates“).
-
-Dune Weaver trennt diese Ebene intern noch einmal in **Web-Oberfläche** (Browser/PWA/Touchscreen) und **Backend** (Python auf einem Raspberry Pi). Das Backend ist der Teil, der tatsächlich mit dem ESP32 spricht.
-
-### Ebene 2 — Bewegungs-Steuerung (ESP32 + FluidNC)
-
-Der ESP32 ist der „Muskel-Dirigent“. Er versteht **G-code** und macht daraus präzise Schrittimpulse. Er weiß nichts über Sandmuster, Polar-Koordinaten oder Playlists — er bekommt nur „fahre nach X/Y mit Geschwindigkeit F“ und meldet zurück, ob er angekommen ist, ob ein Endschalter ausgelöst hat oder ob ein Fehler vorliegt.
-
-FluidNC ist dabei die Firmware, die auf dem ESP32 läuft und das GRBL-kompatible Protokoll spricht.
-
-### Ebene 3 — Physische Hardware
-
-Motortreiber verstärken die schwachen Logiksignale des ESP32 zu Motorströmen. Die Schrittmotoren bewegen über Riemen/Getriebe den Magneten (radial, `rho`) und den Arm (rotierend, `theta`). Endschalter oder Sensoren liefern der Firmware die Referenzposition. LEDs sind eine **eigene, lose gekoppelte Baugruppe** (siehe 2.2 und 6).
-
-### Ein Durchlauf in einem Satz
-
-Nutzer wählt Muster → Software liest `theta/rho`-Datei → rechnet in X/Y-mm um → sendet `G1 X… Y… F…` → FluidNC erzeugt STEP/DIR-Signale → Treiber und Mechanik bewegen die Kugel → Firmware meldet `ok` / Status „Idle“ → Software zeigt Fortschritt.
-
----
-
-## 2. Die kritischen Schnittstellen (was wir gemeinsam abstimmen müssen)
-
-Für jede Schnittstelle gilt: **Einheit, Vorzeichen, Wertebereich, Fehlerverhalten und Verantwortlichkeit** müssen schriftlich festgelegt sein. Sonst entstehen Fehler, die keine Disziplin allein finden kann.
-
-### 2.1 SOFTWARE ⇄ ELEKTRONIK (S1)
-
-**Frage:** Wie redet die App mit dem ESP32, und was genau wird übertragen?
-
-#### Transportweg (zu entscheiden, siehe Abschnitt 6)
-
-Dune Weaver nutzt **USB-Serial** zwischen Raspberry Pi und ESP32 (115200 Baud). Alternativ ist im Code bereits ein **WebSocket**-Transport vorhanden (`ws://fluidnc.local:81`), also WLAN.
-
-> Quelle: `original-source/dune-weaver/modules/connection/connection_manager.py` → `SerialConnection`, `WebSocketConnection`, `connect_device()`.
-
-Beide Wege transportieren **denselben G-code/GRBL-Text**. Für uns bedeutet das: Die Entscheidung „Kabel oder WLAN“ ändert nur den Transport, nicht das Protokoll.
-
-#### Befehls- und Antwortfluss (das eigentliche Protokoll)
-
-Die Software ist **Master**: Sie sendet einen Befehl, wartet auf Antwort, sendet den nächsten. Es wird nicht „auf Vorrat“ gestreamt.
-
-| Richtung | Nachricht | Bedeutung |
+| Ebene | Wer | Aufgabe |
 |---|---|---|
-| App → ESP32 | `G1 X123.45 Y6.78 F100` | Fahre **absolut** nach X/Y (mm) mit Vorschub F (mm/min) |
-| App → ESP32 | `$J=G91 G21 Y-22 F400` | Relative Jog-Bewegung (wird für Crash-Homing genutzt) |
-| App → ESP32 | `?` | Statusabfrage |
-| App → ESP32 | `$H` | Referenzfahrt starten (Sensor-Homing) |
-| App → ESP32 | `$X` | Alarm entsperren |
-| App → ESP32 | `$Bye` | Soft-Reset (setzt Positionszähler auf 0) |
-| App → ESP32 | `!` / `~` / `Ctrl-X` | Feed Hold / Weiter / Reset |
-| App → ESP32 | `$I` | Firmware-Typ und Version abfragen |
-| App → ESP32 | `$/axes/x/steps_per_mm`, `$CD`, `$$` | Konfiguration lesen |
-| App → ESP32 | `$/axes/...=wert` | Konfiguration schreiben |
-| ESP32 → App | `ok` | Befehl angenommen/ausgeführt |
-| ESP32 → App | `error:N` | G-code-Fehler (Code N) |
-| ESP32 → App | `ALARM:…` | Maschine im Alarmzustand |
-| ESP32 → App | `<Idle\|MPos:x,y,z\|…>` | Statusbericht inkl. Position |
-| ESP32 → App | `[MSG:Homed:X]`, `[MSG:Homed:Y]` | Homing-Quittung je Achse |
+| **1 · Client** | Handy-App, Browser, Skript | Bedienen und anzeigen. Rechnet **nichts** — schickt nur Befehle und liest Status. |
+| **2 · ESP32** | ein MKS-DLC32 mit FluidNC-Fork | Alles „Denkerische“: HTTP-API, Muster lesen, theta/rho umrechnen, Playlists, LEDs, SD. |
+| **3 · Hardware** | Treiber, Motoren, Mechanik, Sensoren, LED-Strip | Bewegung und Licht. |
 
-> Quellen: `connection_manager.py` (`send_grbl_coordinates()`, `home()`, `check_and_unlock_alarm()`, `perform_soft_reset_sync()`, `get_machine_position()`); `modules/connection/fluidnc_config.py` (`read_setting()`, `write_setting()`, `send_command()`); `modules/core/pattern_manager.py` (`_send_grbl_coordinates_sync()`).
+### 1.2 Was auf dem einen ESP32 läuft
 
-#### Was wir dazu verbindlich festlegen müssen
+| Baustein | Datei (Referenz) | Aufgabe |
+|---|---|---|
+| ThetaRho-Kinematik | `FluidNC/src/Kinematics/ThetaRho.{h,cpp}` | theta/rho → Motor-Millimeter, Getriebe-Kopplung |
+| `.thr`-Übersetzer | `FluidNC/src/Kinematics/ThrTranslator.{h,cpp}` | `theta rho`-Zeilen → `G90G1X…Y…F…` |
+| Playlist-Runner | `FluidNC/src/Playlist.{h,cpp}`, `PlaylistParse.{h,cpp}` | SD-Playlists, Shuffle, Pausen, Clear-Muster |
+| LED-Engine | `FluidNC/src/Leds.{h,cpp}`, `LedHook.h`, `LedWhite.h` | WS2812/SK6812 über RMT, Effekte, Zustands-Hooks |
+| Status-API | `FluidNC/src/SandApi.{h,cpp}`, `SandStatus.{h,cpp}` | `$Sand/Status` und `/sand_*` als JSON |
+| HTTP-Server | `FluidNC/src/WebUI/WebServer.cpp` | `/command`, `/sand_*`, `/upload`, `/sd/…`, `/updatefw` |
+| WLAN-Portal | `WebUI/WifiConfig.*`, `CaptiveDns.*`, `WifiPortalPage.h` | Heimnetz, Fallback-Hotspot, Captive Portal |
+| Zeit / Quiet Hours | `TimeKeeper`, `QuietHours.{h,cpp}` | NTP und „Still Sands“ |
 
-1. **Transport:** USB-Serial (wie Dune Weaver) oder WLAN-WebSocket — oder beides mit definiertem Vorrang.
-2. **Wer rechnet Polar → X/Y?** Bei Dune Weaver die Software. FluidNC sieht nur Millimeter.
-3. **Bedeutung von `ok`:** Laut GRBL-Protokoll heißt `ok` „Befehl akzeptiert“, **nicht zwingend** „Bewegung fertig“. Dune Weaver wartet auf `ok` **und** prüft zusätzlich den Status `Idle`. Diese Semantik müssen wir für unsere Doku eindeutig definieren, sonst entstehen Timing-Fehler.
-4. **Timeout & Retry:** Dune Weaver nutzt 2–10 s Antwort-Timeout, bis zu 120 s Wartezeit auf Bewegungsende, 3–10 Wiederholungen bei Zeitüberschreitung/Serienfehlern.
-5. **Verbindungsaufbau:** Beim Start wird `$I` gesendet (Firmware-Erkennung), dann `?` (Alarm prüfen), ggf. `$X`, dann ggf. Homing.
-6. **Fehlerverhalten:** Bei `error`/`ALARM`/Verbindungsabbruch stoppt die Software das Muster (`stop_requested`) und meldet es der Oberfläche.
+**Basis:** Fork von **FluidNC v3.9.5** (Branch `thr-kinematics`), Lizenz **GPLv3**.
 
-#### Robustheits-Erkenntnisse aus Dune Weaver (direkt übernehmen)
+### 1.3 Was es bewusst nicht mehr gibt
 
-- Vor jedem Befehl Eingangspuffer leeren (`reset_input_buffer`), sonst vermischen sich Antworten.
-- Auf Echo-Zeilen achten: FluidNC kann den gesendeten Befehl zurückspiegeln (`G1 …`) — nicht als Fehler werten.
-- Nach Timeout **nicht blind wiederholen**, sondern erst `?` fragen: Ist die Maschine `Idle` (Befehl kam an), `Run` (weiter warten) oder `Alarm` (Eingriff)?
-- Position regelmäßig abfragen und in `state.json` persistieren, damit nach Neustart kein unnötiges Homing nötig ist.
+| Nicht mehr vorhanden | Ersetzt durch |
+|---|---|
+| Raspberry Pi als Host | Firmware auf dem ESP32 |
+| Python-Backend + React-SPA | HTTP/JSON-API; die UI lebt im Client |
+| Zweiter ESP32 / WLED-Controller | LED-Engine direkt auf demselben ESP32 |
+| Auto-Erkennung des Tischtyps über `steps_per_mm` | Explizite Werte in `config.yaml` |
+| WebSocket-Steuerung | Zustandsloses HTTP (WebSocket ist im Build deaktiviert) |
 
-### 2.2 ELEKTRONIK ⇄ FIRMWARE (FluidNC) (S2)
+> **Wichtig:** Die Firmware ist **headless** — sie liefert keine Web-Oberfläche aus. `GET /` zeigt nur das WLAN-Einrichtungsportal. Die eigentliche Bedienoberfläche gehört zum Client (App/Browser).
 
-**Frage:** Welche Pins und elektrischen Signale muss die `config.yaml` kennen?
+### 1.4 Ein Durchlauf in einem Satz
+
+App sendet `$Sand/Run=/patterns/x.thr` → Firmware öffnet die Datei auf der SD-Karte → übersetzt jede `theta rho`-Zeile in einen Fahrbefehl → ThetaRho rechnet in Motor-Schritte um → STEP/DIR bewegt die Motoren → App pollt `/sand_status` und zeigt Fortschritt, bis `state` wieder `Idle` ist.
+
+---
+
+## 2. Schnittstelle S1: Client ⇄ ESP32 (HTTP/JSON)
+
+### 2.1 Transport
+
+| Punkt | Festlegung (Referenz) |
+|---|---|
+| Physik | **WLAN 2,4 GHz** (kein Kabel im Betrieb) |
+| Protokoll | **HTTP/JSON**, Port **80** |
+| USB | **nur zum Flashen und für die serielle Konsole** (115200 Baud), nicht zur Steuerung |
+| Discovery | mDNS `_http._tcp`, TXT: `model=dune-weaver`, `api=sandtable/1`, `mac=<MAC>` |
+| WebSocket | im Sandtable-Build **deaktiviert** (`_socket_server = NULL`) |
+| Clients | mehrere gleichzeitig; Kommandos sind „last writer wins“ |
+
+### 2.2 API-Routen (Auszug, stabiler Vertrag)
+
+**Lesen — jederzeit, auch während ein Muster läuft:**
+
+| Route | Inhalt |
+|---|---|
+| `GET /sand_status` | Zustand, theta/rho, Feed, Fortschritt, Playlist, LED, Heap, `sd_ok`, `last_reset` |
+| `GET /sand_patterns` | Musterliste (serviert `/patterns/index.json`, falls vorhanden) |
+| `GET /sand_playlists` | Playlists aus `/playlists` |
+| `GET /sand_settings` | App-Einstellungen (Speed, LED, Playlist, Quiet Hours) |
+| `GET /sand_tivme` | Uhrzeit; `?epoch=` / `?tz=` zum Setzen |
+| `GET /sand_bootlog` | Boot-Log (überlebt einen Panic-Reset) |
+| `GET /sand_log` | Ringpuffer der letzten ~8 KB Laufzeit-Log |
+| `GET /sand_coredump` | Crash-Backtrace |
+| `GET /sd/patterns/<datei>.thr` | Datei holen (Range-Requests möglich) |
+
+**Aktionen:**
+
+| Route / Befehl | Wirkung |
+|---|---|
+| `GET /command?plain=$Sand/Run=/patterns/x.thr` | Muster starten (optional `clear=…`) |
+| `GET /command?plain=$SD/Run=…` | Muster ohne Clear-Logik starten |
+| `GET /command?plain=$Playlist/Run=<name>` | Playlist starten |
+| `GET /sand_home` | Homing gemäß `$Sand/HomingMode` |
+| `GET /sand_stop` | sauber stoppen (Position bleibt) |
+| `GET /sand_pause` / `GET /sand_resume` | Pause / weiter |
+| `GET /sand_feed?mm=…` / `?pct=…` / `?d=up\|down\|reset` | Geschwindigkeit |
+| `GET /sand_goto?theta=…&rho=…` | manuell positionieren (nur Idle) |
+| `GET /sand_led?effect=…&brightness=…` | LED live ändern (auch während des Musters) |
+
+**Dateien & Update:**
+
+| Route | Zweck |
+|---|---|
+| `POST /upload` | Datei auf die SD-Karte legen (Multipart; Zielpfad steckt im Dateinamen) |
+| `GET /upload?path=…&action=delete…` | Löschen/Umbenennen/Ordner |
+| `POST /updatefw` | OTA-Firmware-Update (Image muss zur MCU passen) |
+| `GET /files` | Dateien im internen littlefs |
+
+### 2.3 Status-JSON (wichtigste Felder)
+
+```json
+{
+  "state": "Idle | Run | Hold | Alarm | Home | Jog",
+  "kinematics": "ThetaRho",
+  "theta": 1.2340,
+  "rho": 0.5000,
+  "feed": 100,
+  "feed_override": 110,
+  "running": true,
+  "file": "/sd/patterns/star.thr",
+  "progress": 0.425,
+  "elapsed": 312,
+  "playlist": { "active": true, "index": 2, "total": 10, "name": "evening",
+                "next": "/patterns/owl.thr", "last": "/patterns/star.thr",
+                "clearing": false, "quiet": false },
+  "led": { "effect": "rainbow", "active": "rainbow", "brightness": 40, "rgbw": false },
+  "sd_ok": true,
+  "last_reset": "power_on",
+  "uptime": 86400,
+  "heap": 145000, "heap_min": 98000, "heap_largest": 60000,
+  "fw": "v0.2.2", "mcu": "esp32",
+  "mac": "a0:b1:c2:d3:e4:f5",
+  "hostname": "DWMP",
+  "time": { "epoch": 1718971402, "synced": true, "local": "2026-06-21 14:03:22", "tz": "CET-1CEST" }
+}
+```
+
+- **`progress`** = ausgeführte Bewegung (nicht gelesene Dateiposition); `-1` während eines Clear-Musters.
+- **`playlist.next`** ist die verlässliche „als Nächstes“-Anzeige — bei Shuffle stimmt die Dateireihenfolge nicht.
+- **`led.active`** = was der Streifen wirklich zeigt; `led.effect` ist nur der Wunsch.
+- **`mcu`** entscheidet, welches OTA-Image hochgeladen werden darf (`esp32` vs. `esp32s3`).
+
+### 2.4 Polling-Regeln
+
+- Status mit **~1 Hz** abfragen — das reicht für einen Sandtisch.
+- Jeder Poll ist eine **eigene TCP-Verbindung** (`Connection: close`) — Rate ist der größte Hebel auf die Board-Last.
+- Bei **`heap_largest` < ~20 KB** oder **HTTP 503 `busy: low memory`**: sofort zurückhaltender pollen (Backoff), nicht im Sekundentakt weiterhämmern.
+- mDNS **nicht** im Sekundentakt browsen: der Responder schafft ~10 Anfragen/s; darüber leert sich der Heap und das Board startet neu. IP merken und als Fallback nutzen.
+
+### 2.5 WLAN-Einrichtung
+
+- **Heimnetz (Standard):** Tabelle verbindet sich mit dem Router; App findet sie per mDNS.
+- **Fallback-Hotspot:** Schlägt der Beitritt fehl (falsches Passwort, 2,4-GHz-Netz weg), öffnet das Board `DuneWeaver-<MAC4>` mit Captive Portal.
+- **Standalone:** `$WiFi/Mode=AP` → Hotspot `192.168.0.1`, App verbindet sich direkt.
+- **Reconnect:** Firmware versucht es nach ~20 s, dann alle 30 s (später 2 min) — nur in sicheren Momenten (Idle, Alarm oder direkt nach einem Muster).
+- Nach **10 min** ohne Heimnetz erscheint der Setup-Hotspot automatisch.
+
+### 2.6 Sicherheit & Grenzen
+
+- **Kein TLS, kein CORS** — LAN-Komfort, kein Schutz gegen ein feindliches Netz.
+- Optionales Passwort `$Sand/Password`: sperrt Steuerbefehle und Uploads; **Lesen bleibt offen**; USB-Serial ist nie gesperrt.
+- **Keine Kommandos mit Hochbytes** in `/command` senden (bricht den URL-Parser).
+- **Kein `$SD/List` auf `/patterns`** — der Scan kann den Webserver blockieren; die App nutzt `/sand_patterns`.
+
+### 2.7 Was wir für S1 festlegen müssen
+
+1. Client-Typ (Web-App, native App, Home-Assistant) und dessen Stack.
+2. Polling-Intervall und Backoff-Regeln in der App.
+3. Passwort ja/nein, und wie es verteilt wird.
+4. Umgang mit mehreren Bedienern („wer steuert gerade?“ ist App-Aufgabe).
+
+---
+
+## 3. Schnittstelle S2: ESP32 ⇄ Hardware
 
 Die Firmware-Konfiguration ist die **Übersetzungsstelle** zwischen Schaltplan und Software. Jeder Pin im Schaltplan muss dort mit Funktion, Pegel und ggf. Pull-Widerstand stehen.
 
-#### Was in der Konfiguration stehen muss
+### 3.1 Board-Varianten (beide gleichrangig als Referenz)
 
-| Kategorie | Konfigurationsschlüssel (FluidNC) | Was die Elektronik liefern muss |
+| Merkmal | MKS-DLC32 V2.1 (Standard-Referenz) | MKS DLC32 MAX V1.0 (Alternative) |
 |---|---|---|
-| Board | `board` | Exakter Boardtyp (z. B. `MKS-DLC32 V2.1`, `ESP32`) |
-| Schrittmotor X (θ) | `axes/x/motor0/stepstick/step_pin`, `direction_pin` | STEP- und DIR-Leitung, Logikpegel 3,3 V, ggf. Invertierung `:low` |
-| Schrittmotor Y (ρ) | `axes/y/motor0/stepstick/step_pin`, `direction_pin` | dito |
-| Treiberfreigabe | `axes/shared_stepper_disable_pin` | gemeinsame ENABLE-Leitung (aktiv low) |
-| Unipolar-Variante | `motor0/unipolar/phase0..3_pin`, `half_step` | 4 Phasenleitungen (z. B. 28BYJ-48) |
-| Endschalter | `limit_neg_pin`, `limit_pos_pin`, `pulloff_mm` | Schaltertyp NO/NC, Anschlussart, Pull-Up/Down, aktiver Pegel (`:pu`, `:pd`, `:low`) |
-| Homing | `homing/cycle`, `positive_direction`, `mpos_mm`, `feed_mm_per_min`, `seek_mm_per_min`, `settle_ms`, `seek_scaler`, `feed_scaler` | Wo liegt der Nullpunkt, in welche Richtung fährt die Achse, wie schnell |
-| Verfahrweg | `max_travel_mm`, `soft_limits` | Mechanisch zulässiger Weg; Software-Grenzen ja/nein |
-| Dynamik | `max_rate_mm_per_min`, `acceleration_mm_per_sec2` | Was Mechanik/Motor verkraften |
-| I2S-Expander (DLC32) | `i2so/bck_pin`, `data_pin`, `ws_pin` | STEP/DIR liegen nicht direkt am ESP32, sondern am Schieberegister |
-| Bedientaster | `control/macro0_pin`, `macros/macro0` | Taster + gewünschte Aktion (bei Dune Weaver: `G90` = Absolutmodus) |
-| UART (z. B. TMC2209) | `uart1/txd_pin`, `rxd_pin`, `baud` | UART-Leitungen, Adressen, Baudrate |
-| LED | **nicht** in FluidNC | Adressierbare LEDs (WS2812) kann FluidNC nicht ansteuern — eigene Lösung nötig |
+| MCU | ESP32 (WROOM) | ESP32-S3 |
+| Flash | **4 MB** (2 × 1,92 MB OTA + 192 KB littlefs) | **8 MB** |
+| PSRAM | nein | nein |
+| Build-Env | `sandtable` | `sandtable_s3` |
+| Partitionen | `min_littlefs.csv` | `sandtable_8MB.csv` |
+| Schritt-Signale | über **I2SO-Schieberegister** | direkte GPIOs |
+| STEP/DIR X (theta) | `i2so.1` / `i2so.2` | `gpio.16` / `gpio.15:low` |
+| STEP/DIR Y (rho) | `i2so.5` / `i2so.6:low` | `gpio.7` / `gpio.6` |
+| Shared Enable | `i2so.0` | `gpio.8` |
+| Endschalter X/Y | `gpio.36:low` / `gpio.35:low` | `gpio.39:low` / `gpio.40:low` |
+| SD SPI | MISO 12, MOSI 13, SCK 14, CS 15 | MISO 12, MOSI 14, SCK 13, CS 21 |
+| LED-Daten | **`gpio.18`** | **`gpio.2`** |
+| USB-Serial | CP210x/CH340 (115200) | CH340 |
+| Besonderheit | `uart1` wurde für `gpio.18` entfernt → **kein TMC2209-UART** | kein I2SO; LED auf Laser-TTL |
 
-> Quellen: `original-source/dune-weaver/firmware/dune_weaver/config.yaml`, `.../dune_weaver_pro/config.yaml`, `.../dune_weaver_mini/config.yaml`, `.../dune_weaver_gold/config.yaml`; `modules/connection/fluidnc_config.py` (`CURATED_SETTINGS`).
+**Firmware-Budget:** Das ESP32-Image ist zu ca. **80 %** gefüllt. 4 MB sind das Minimum; die S3-Variante hat mit 8 MB deutlich Luft.
 
-#### Beispielhafte Pin-Belegung (Dune Weaver, **nicht unsere**)
+### 3.2 Wichtige FluidNC-Konfigurationsschlüssel
 
-- X: `step = i2so.1`, `dir = i2so.2:low`, Endschalter `gpio.36`, `pulloff_mm = 2`
-- Y: `step = i2so.5`, `dir = i2so.6`, Endschalter `gpio.35`
-- gemeinsame Freigabe: `i2so.0`
-- Taster: `gpio.33:pu:low` → Makro `G90`
+| Bereich | Schlüssel | Bedeutung |
+|---|---|---|
+| Board | `board` | exakter Boardname für die Pin-Definition |
+| Kinematik | `kinematics: ThetaRho:` mit `theta_mm_per_rev`, `rho_mm`, `gear_ratio`, `invert_coupling`, `default_feed_mm_per_min` | Polar-Mathematik |
+| Achsen | `axes/x|y/steps_per_mm`, `max_rate_mm_per_min`, `acceleration_mm_per_sec2`, `max_travel_mm`, `soft_limits` | Dynamik und Grenzen |
+| Motoren | `axes/.../motor0/stepstick/step_pin`, `direction_pin`, `disable_pin` | STEP/DIR/ENABLE |
+| I2SO | `i2so/bck_pin`, `data_pin`, `ws_pin` | nur DLC32 V2.1 |
+| SD | `spi/miso_pin`, `mosi_pin`, `sck_pin`; `sdcard/cs_pin`, `card_detect_pin`, `frequency_hz` | SD-Karte |
+| LEDs | `leds/data_pin`, `num_leds`, `color_order`, `frame_ms` | WS2812/SK6812 |
+| Playlist | `playlist/folder`, `clear_from_in`, `clear_from_out`, `clear_sideway` | Clear-Muster |
+| Zeit | `time/ntp`, `server`, `tz` | Quiet Hours |
+| Makros | `macros/startup_line0: $Sand/Home`, `after_homing` | Auto-Homing |
 
-Diese Tabelle ist unser Vorbild für das **Pinout-Datenblatt** in `hardware/schematics/` (Vorlage in Anhang B).
+### 3.3 Pin-Referenz in Kurzform
 
-#### Elektrische Signale, die wir dokumentieren müssen
+**MKS-DLC32 V2.1**
 
-- **STEP/DIR:** 3,3-V-Logik, Pulsdauer (Dune Weaver: 4 µs bzw. 10 µs bei RMT), Richtungs-Setup-Zeit 1 µs.
-- **Endschalter-Logik:** Ist der Schalter im Normalzustand offen (NO) oder geschlossen (NC)? NC ist aus Sicherheitsgründen zu bevorzugen (Drahtbruch = ausgelöst). Der aktive Pegel muss in FluidNC (`:low`/`:high`, `:pu`/`:pd`) und im Schaltplan **identisch** dokumentiert sein.
-- **Versorgung:** Motor- vs. Logikspannung, gemeinsame Masse, Not-Aus, Stromaufnahme pro Treiber.
-- **LED:** Datenleitung, Anzahl LEDs, Farbordnung (RGB/GRB/RGBW), Versorgung und Pegelwandler (3,3 V → 5 V Datensignal).
+| Signal | Pin |
+|---|---|
+| I2SO BCK / DATA / WS | `gpio.16` / `gpio.21` / `gpio.17` |
+| X STEP / DIR | `i2so.1` / `i2so.2` |
+| Y STEP / DIR | `i2so.5` / `i2so.6:low` |
+| Enable (shared) | `i2so.0` |
+| Endschalter X / Y | `gpio.36:low` / `gpio.35:low` |
+| SD MISO / MOSI / SCK / CS | `gpio.12` / `gpio.13` / `gpio.14` / `gpio.15` |
+| LED-Daten | `gpio.18` |
+| Makro-Taster | `gpio.33:pu:low` |
 
-#### LED-Steuerung — bewusst getrennte Schnittstelle
+**MKS DLC32 MAX (ESP32-S3)**
 
-Dune Weaver steuert LEDs **nicht** über FluidNC, sondern über:
+| Signal | Pin |
+|---|---|
+| X STEP / DIR | `gpio.16` / `gpio.15:low` |
+| Y STEP / DIR | `gpio.7` / `gpio.6` |
+| Enable (shared) | `gpio.8` |
+| Endschalter X / Y | `gpio.39:low` / `gpio.40:low` |
+| SD MISO / MOSI / SCK / CS | `gpio.12` / `gpio.14` / `gpio.13` / `gpio.21` |
+| LED-Daten | `gpio.2` (Laser-TTL) |
 
-- **WLED** per HTTP/JSON im WLAN (`http://<ip>/json/state`), oder
-- **direkt am Raspberry Pi** per GPIO (WS2812/NeoPixel).
+> **Falle:** Auf dem MAX sind `gpio.39/40/41` geteilte Endschalter-/Probe-/Door-Netze mit Eingangskonditionierung. Sie sehen wie freie GPIOs aus, taugen aber **nicht** als LED-Datenleitung — der Streifen bleibt dunkel.
 
-> Quellen: `modules/led/led_controller.py` (WLED-HTTP-API), `modules/led/dw_led_controller.py` (GPIO), `modules/led/led_interface.py` (Abstraktion).
+### 3.4 SD-Karte
 
-**Konsequenz für uns:** Wenn der ESP32 FluidNC fährt, kann er nicht gleichzeitig WLED fahren. Wir brauchen eine Entscheidung: zweiter ESP32 für LEDs, WLED auf separater Hardware, oder LED-Ansteuerung durch das Backend/den Pi. Das ist eine Elektronik-Software-Schnittstelle, die früh geklärt werden muss.
+- **SPI-Anbindung**, 8 MHz, `card_detect_pin: NO_PIN` (beim MAX würde ein Card-Detect fälschlich „nicht gefunden“ melden).
+- Dateisystem **FAT32**; die Referenzbibliothek belegt ~580 MB (Muster + Thumbnails) → Karte großzügig wählen.
+- Ablage: `/patterns/*.thr`, `/playlists/*.txt`, Clear-Muster im Root, `/patterns/index.json` als Katalog.
+- SD ist **Pflicht** — ohne Karte gibt es keine Muster und keine Playlists.
 
-### 2.3 FIRMWARE ⇄ MECHANIK (S3)
+### 3.5 LEDs
 
-**Frage:** Welche mechanischen Grenzwerte und Übersetzungen muss die Software/Firmware kennen?
+- Typen: **WS2812B**, **SK6812 (RGBW)**, **WS2815** — 3 oder 4 Byte pro Pixel.
+- Ansteuerung über **RMT** auf demselben ESP32; Konfiguration `data_pin`, `num_leds` (1–300), `color_order` (RGB/GRB/…/RGBW), `frame_ms` (~30 fps).
+- **Ein** Streifen pro Board; der Datenpin muss ein echtes GPIO sein (kein I2SO-Pin).
+- 3,3-V-Datensignal an 5-V-Streifen funktioniert bei kurzen Leitungen oft; sonst **Pegelwandler**.
+- LEDs brauchen eine **eigene, abgesicherte Versorgung** — sie dürfen die Logik nicht abschalten.
 
-Die Mechanik liefert **Zahlen**, die nirgends „von selbst“ entstehen. Sie müssen gemessen, kalibriert und dokumentiert werden.
+### 3.6 Endschalter & Homing
 
-#### Pflicht-Datenblatt (Beispielwerte aus Dune Weaver)
+- Zwei Endschalter (X/theta und Y/rho), in der Referenz **aktiv low** (`:low`), also **NC-Logik** empfohlen (Drahtbruch = ausgelöst).
+- `homing.positive_direction`: X homt **positiv**, Y **negativ** (Referenz).
+- **Sensor-Homing:** `$H` fährt auf den Schalter, zieht `pulloff_mm` zurück und nullt.
+- **Crash-Homing:** `$Sand/HomingMode=crash` fährt rho blind gegen den Mittelanschlag; `$Sand/ThetaOffset` legt den theta-Nullpunkt fest.
+- **Auto-Home beim Boot:** `startup_line0: $Sand/Home`; danach `after_homing` auf X0 Y0.
+- `soft_limits: false` in allen Referenz-Configs → die Software begrenzt den Weg **nicht**.
 
-| Größe | Wofür | Einheit | Beispiel Dune Weaver | Verantwortlich |
-|---|---|---|---|---|
-| Schrittwinkel Motor | Grundlage Schritte/Umdrehung | ° | 1,8° (200 Vollschritte) | Elektronik/Mechanik |
-| Microstepping | Schritte pro Umdrehung | – | 1/16 … 1/32 | Elektronik |
-| **`steps_per_mm` X (θ)** | Wie viele Schritte = 1 mm X-Verfahrweg | steps/mm | 320 | Mechanik + Software |
-| **`steps_per_mm` Y (ρ)** | dito für Y | steps/mm | 287 | Mechanik + Software |
-| **Getriebeübersetzung** | Umdrehungen Motor : Umdrehung Arm | – | 10 (Mini/Gold: 6,25) | Mechanik |
-| **Skalierungsfaktor X/Y** | Polar→X/Y-Umrechnung | – | X = 2, Y = 5 (Mini Y = 3,7) | Software + Mechanik |
-| **Max. Verfahrweg X** | Grenze der Linearbewegung | mm | 325 | Mechanik |
-| **Max. Verfahrweg Y** | Grenze der Radialbewegung | mm | 22 | Mechanik |
-| **Max. Geschwindigkeit** | `max_rate_mm_per_min` | mm/min | 500 (Mini 200) | Mechanik + Elektronik |
-| **Beschleunigung** | `acceleration_mm_per_sec2` | mm/s² | 10 | Mechanik |
-| **Homing-Richtung** | `positive_direction` | bool | negativ (zum Nullschalter) | Mechanik |
-| **Homing-Geschwindigkeit** | `feed`/`seek_mm_per_min` | mm/min | 400 (Mini 100) | Mechanik |
-| **Crash-Homing-Weg** | Wie weit ohne Sensor gefahren wird | mm | −22 (Mini −30) | Mechanik |
-| **Pull-Off** | Abstand nach Schaltertreffer | mm | 2 | Mechanik |
-| **Nullpunkt/Referenzwinkel** | θ-Offset nach Homing | ° | 0 (Compass-Addon) | Mechanik |
+### 3.7 Elektrische Signale, die dokumentiert werden müssen
 
-> Quellen: `firmware/dune_weaver/config.yaml` und Varianten; `modules/core/pattern_manager.py` (`_move_polar_sync()`, `home()`); `modules/connection/connection_manager.py` (`home()`, `get_machine_steps()`); `steps_calibration/steps_calibration_esp32.ino` (Kalibrierwerkzeug).
+- STEP/DIR: 3,3-V-Logik, Puls ~4 µs, Richtungs-Setup 1 µs.
+- Endschalter: NO/NC, Pull-Up/Down, aktiver Pegel — **identisch** in Schaltplan und `config.yaml`.
+- Versorgung: Logik 5 V, Motoren je nach Treiber (12/24 V), gemeinsame Masse, Not-Aus.
+- LED: Datenpegel, Anzahl, Farbordnung, Versorgung, Sicherung.
 
-**Diese Tabelle ist nur ein Vorbild.** Unsere eigenen Werte gehören in die ausfüllbare Vorlage in Anhang A.
+### 3.8 Was wir für S2 festlegen müssen
 
-#### Die wichtigste mechanische Erkenntnis: normalisierte Polar-Koordinaten
+1. Board (V2.1 vs. MAX) und damit Flash-Größe und Pinout.
+2. Treibertyp und Strom (stepstick vs. TMC2209-UART).
+3. SD-Karte: Größe, SPI-Pins, Montage.
+4. LED-Streifen: Typ, Anzahl, Spannung, Datenpin.
+5. Endschalter-Typ und Homing-Verfahren.
+6. Not-Aus-Beschaltung.
 
-Ein Muster wird **nicht** in Millimetern gespeichert, sondern als `theta` (rad) und `rho` (0…1). Erst die Software rechnet auf die konkrete Tischgröße um. Dadurch passt **dasselbe Muster** auf Mini und Pro.
+---
 
-Die Umrechnung in Dune Weaver (qualitativ):
+## 4. Firmware ⇄ Mechanik (ThetaRho)
+
+### 4.1 Das Musterformat `.thr`
+
+Eine Textdatei, eine Koordinate pro Zeile:
 
 ```
-Δtheta = theta_neu − theta_alt
-Δrho   = rho_neu  − rho_alt
-x_neu  = x_alt + Δtheta · 100 / (2π · x_skalierung)
-y_neu  = y_alt + Δrho  · 100 / y_skalierung  (+ Korrekturterm)
+# Kommentar
+0.0000 0.0000      ← Preamble: erst in die Mitte, ohne theta zu drehen
+0.0000 0.8500
+0.1200 0.8500
+...
 ```
 
-Der **Korrekturterm** gleicht die mechanische Kopplung zwischen Rotation und Radialachse aus. Er hängt von `steps_per_mm`, Getriebe und Skalierungsfaktoren ab — also von genau den Zahlen im Datenblatt oben.
+- **`theta`** = Winkel in **Radiant**, akkumuliert über mehrere Umdrehungen.
+- **`rho`** = Abstand von der Mitte, **0.0 … 1.0** (normiert, tischunabhängig).
+- Führende `0 0`-Paare bedeuten „starte in der Mitte“; die Firmware dreht dabei theta nicht auf 0 zurück.
+- Die Firmware entfernt führende ganze Umdrehungen, damit das Muster bei 0 beginnt.
 
-> Quelle: `original-source/dune-weaver/modules/core/pattern_manager.py` → `_move_polar_sync()` (Berechnung `offset`).
+### 4.2 Die Umrechnung (in der Firmware)
 
-**Für uns heißt das:** Diese Formel ist nur so gut wie unsere Kalibrierung. Wir brauchen ein definiertes Verfahren: bekannter Testkreis → Ist-Position messen → `steps_per_mm` und Skalierung nachziehen. Dune Weaver liefert dafür ein eigenes Kalibrier-Sketch (`steps_calibration/`).
+```
+theta_scale = theta_mm_per_rev / (2π)
 
-#### Kalibrierung von `steps_per_mm`
+motorX = theta · theta_scale
+motorY = rho · rho_mm + motorX · coupling
+
+coupling = steps_per_mm_X / (gear_ratio · steps_per_mm_Y)
+```
+
+- **`motorX` / `motorY`** sind Motor-Millimeter; daraus werden mit `steps_per_mm` die Schritte.
+- **`coupling`** gleicht die mechanische Kopplung zwischen Rotation und Radialachse aus.
+- **`invert_coupling`** dreht das Vorzeichen, falls die Mechanik anders herum koppelt.
+- Die Umrechnung ist **linear** — eine Gerade in theta/rho bleibt eine Gerade im Motorraum, es wird nicht segmentiert.
+
+### 4.3 Referenzwerte (nur Orientierung, **nicht unsere**)
+
+| Wert | DLC32 V2.1 (DWG) | DLC32 MAX |
+|---|---|---|
+| `theta_mm_per_rev` | 50 | 50 |
+| `rho_mm` | 20 | 20 |
+| `gear_ratio` | 6,25 | 6,25 |
+| `steps_per_mm` X | 200 | 200 |
+| `steps_per_mm` Y | 270 | 164 |
+| `default_feed_mm_per_min` | 100 | 100 |
+| `max_rate_mm_per_min` | 500 | 500 |
+| `acceleration_mm_per_sec2` | 40 | 40 |
+
+### 4.4 Kalibrierung von `steps_per_mm`
 
 ```
 steps_per_mm = (Schritte pro Motorumdrehung · Mikroschritte · Getriebeübersetzung)
-               / (Umfang bzw. Weg pro Umdrehung)
+               / (Weg pro Umdrehung)
 ```
 
-Weil Riemenscheiben-Durchmesser, Riemendehnung und Fertigungstoleranzen eingehen, muss der **theoretische Wert praktisch nachgemessen** werden.
+Weil Riemenscheiben-Durchmesser, Riemendehnung und Fertigungstoleranzen eingehen, muss der theoretische Wert **praktisch nachgemessen** werden:
 
-Vorgehen (Vorschlag, im Team abzustimmen):
+1. Achse über einen definierten Weg fahren (z. B. 100 mm).
+2. Ist-Weg messen.
+3. Korrekturfaktor = Soll / Ist.
+4. `steps_per_mm` damit multiplizieren.
+5. Wiederholen, bis der Fehler klein genug ist.
+6. Wert in `hardware/fluidnc/config.yaml` **und** im Datenblatt (Anhang A) dokumentieren.
 
-1. Achse über einen definierten Weg verfahren (z. B. 100 mm).
-2. Ist-Weg mit Messschieber/Maßband messen.
-3. Korrekturfaktor = Soll-Weg / Ist-Weg.
-4. `steps_per_mm` mit dem Korrekturfaktor multiplizieren.
-5. Vorgang wiederholen, bis der Fehler klein genug ist.
-6. Wert in `hardware/fluidnc/config.yaml` und im Datenblatt (Anhang A) dokumentieren.
+> **Vorteil der neuen Architektur:** Die alte Host-Software erkannte den Tischtyp an `steps_per_mm`-Fingerabdrücken und leitete daraus die Übersetzung ab. Das ist hier **weggefallen** — die Firmware nutzt ausschließlich die explizit konfigurierten Werte. Für unseren Eigenbau ist das genau richtig.
 
-#### Zwei Homing-Strategien (mechanisch zu entscheiden)
+### 4.5 Was wir für die Mechanik festlegen müssen
 
-1. **Crash-Homing (Modus 0):** Achse fährt definiert gegen einen mechanischen Anschlag (−22 mm), Position wird auf 0 gesetzt. Kein Sensor nötig, aber materialschonend auslegen!
-2. **Sensor-Homing (Modus 1):** `$H` fährt auf Endschalter, zieht `pulloff_mm` zurück und nullt. Braucht sauber montierte, reproduzierbare Schalter.
-
-> Quelle: `connection_manager.py` → `home()`; `state.py` → `homing` (0 = Crash, 1 = Sensor).
-
-#### Wichtige Warnung für unseren Eigenbau
-
-Dune Weaver **erkennt den Tischtyp an den `steps_per_mm`-Werten** (z. B. 320/287 = „dune_weaver“) und setzt daraus die Getriebeübersetzung (10 bzw. 6,25). Für unsere eigenen Werte greift diese Erkennung **nicht**. Wir müssen diese Logik erweitern oder durch eine explizite Konfiguration ersetzen — sonst rechnet die Software mit falscher Übersetzung.
-
-> Quelle: `connection_manager.py` → `get_machine_steps()` (Tabelle der erkannten Tischtypen, `gear_ratio`).
-
-Ebenso: In den Dune-Weaver-Configs sind `soft_limits: false` und `hard_limits: false`. Es gibt also **keine** Software-Schutzgrenze. Für unseren Tisch müssen wir ein Sicherheitskonzept festlegen (Soft-Limits, Not-Aus, Strombegrenzung).
+1. `theta_mm_per_rev` (mm Motorweg pro Armumdrehung).
+2. `rho_mm` (mm Motorweg für den vollen Radialhub).
+3. `gear_ratio` und `invert_coupling`.
+4. `steps_per_mm` X/Y (gemessen, nicht nur gerechnet).
+5. Verfahrwege in mm, max. Speed, Beschleunigung.
+6. Homing-Richtung, Homing-Geschwindigkeit, Pull-Off.
 
 ---
 
-## 3. Schnittstellen-Vertrag (Checkliste für unser Team)
+## 5. Ablauf im Detail
 
-Jede Schnittstelle bekommt ein kurzes „Datenblatt“ mit diesen Feldern:
+### 5.1 Start
 
-| Feld | Frage |
-|---|---|
-| Transport | Kabel? WLAN? Welcher Standard? |
-| Protokoll | G-code/GRBL-Version? Eigene API? |
-| Einheiten | mm, mm/min, rad, normiert? |
-| Vorzeichen | Welche Richtung ist positiv? |
-| Wertebereich | Min/Max, gültige Zustände |
-| Taktung | Wer sendet wann? Wer wartet auf wen? |
-| Fehlercodes | Was bedeutet welcher Fehler? |
-| Timeouts | Wie lange warten, was dann? |
-| Verantwortlich | Wer ändert/pflegt diese Schnittstelle? |
+1. Client prüft `GET /sand_status` (erreichbar? `state`?).
+2. Falls `state = Alarm`: Ursache prüfen, ggf. Homing auslösen.
+3. Falls unbekannte Position (nach Stromausfall): `GET /sand_home`.
+4. Client lädt Musterliste (`/sand_patterns`) und Playlists (`/sand_playlists`).
+
+### 5.2 Muster starten
+
+| Schritt | Wer | Was |
+|---|---|---|
+| 1 | Client | `GET /command?plain=$Sand/Run=/patterns/x.thr` |
+| 2 | Firmware | öffnet Datei auf SD, startet Job |
+| 3 | Firmware | liest Zeile → `theta rho` → G-code → Kinematik → Schritte |
+| 4 | Client | pollt `/sand_status` (~1 Hz) |
+| 5 | Firmware | meldet `state`, `file`, `progress`, `elapsed` |
+| 6 | Firmware | Dateiende → `state = Idle`, `progress = 1.0` |
+
+### 5.3 Pause / Stopp / Resume
+
+| Aktion | Route | Verhalten |
+|---|---|---|
+| Pause | `/sand_pause` | Feed Hold; Position bleibt; Einstellungen (`$Playlist/*`, `$LED/*`, `$Sands/*`) dürfen jetzt geändert werden |
+| Resume | `/sand_resume` | Bewegung läuft weiter |
+| Stopp | `/sand_stop` | sauberes Abbremsen, Position bleibt, kein Re-Home nötig |
+| Notaus | Hardware | Motorstrom weg — **unabhängig** von der Software |
+
+### 5.4 Playlist
+
+- Datei `/playlists/<name>.txt`, eine Pfadzeile pro Muster.
+- Optionen: `single|loop`, Shuffle, Pause zwischen Mustern, Clear-Muster (`none|adaptive|in|out|sideway|random`).
+- Unspielbare Einträge werden übersprungen; **5 Fehler in Folge** = SD defekt → Playlist bricht ab.
+- `$Playlist/Autostart=<name>` startet nach dem Boot automatisch — aber erst nach erfolgreichem Homing.
+
+### 5.5 LEDs
+
+- `$LED/Effect`, `$LED/Palette`, `$LED/Color`, `$LED/Brightness`, `$LED/Speed`, `$LED/Count`, `$LED/Order`, `$LED/White`.
+- Live während des Musters: `/sand_led?…` oder `$Sand/Led=…` (in-memory, wird im Idle gespeichert).
+- Zustands-Hooks: `$LED/RunEffect` und `$LED/IdleEffect`; ein expliziter Effektwechsel hat Vorrang.
+- Quiet Hours (`$Sands/*`) können die LEDs zusätzlich ausschalten.
+
+### 5.6 Firmware-Update (OTA)
+
+1. Client liest `fw` und `mcu` aus `/sand_status`.
+2. `GET /updatefw` prüfen (muss `ready` liefern; während eines Jobs `409 busy`).
+3. Passendes Image per `POST /updatefw` hochladen.
+4. Board startet neu; danach `fw` erneut prüfen.
+5. **Falsches MCU-Image** wird erst am Ende abgelehnt — vorher prüfen!
 
 ---
 
-## 4. Typischer Ablauf (Sequenz)
+## 6. Fehlerfälle & Sicherheit
 
-```
-Nutzer        Software (Ebene 1)          ESP32/FluidNC (Ebene 2)      Mechanik (Ebene 3)
-  │                  │                            │                          │
-  │ Muster wählen    │                            │                          │
-  ├─────────────────>│                            │                          │
-  │                  │ .thr Datei lesen (θ, ρ)     │                          │
-  │                  │ θ/ρ → X/Y mm umrechnen      │                          │
-  │                  ├──── G1 X… Y… F… ──────────>│                          │
-  │                  │                            │ STEP/DIR Impulse         │
-  │                  │                            ├─────────────────────────>│
-  │                  │                            │                          │ Bewegung
-  │                  │<──── ok ───────────────────┤                          │
-  │                  │──── ? (Status) ───────────>│                          │
-  │                  │<─── <Idle|MPos:…> ─────────┤                          │
-  │                  │ nächste Koordinate …        │                          │
-  │<── Fortschritt ──┤                            │                          │
-```
+### 6.1 Fehlerfall-Matrix
 
-**Start:** Verbinden → `$I` (Firmware erkennen) → `?` (Alarm?) → ggf. `$X` → ggf. `$H` (Homing) → Position prüfen.
-**Ende/Stopp:** Stop-Flag setzen → laufende Bewegung abwarten/abbrechen → `!` (Feed Hold) und ggf. Reset → Status prüfen → LEDs auf Idle.
+| Fall | Erkennung | Reaktion |
+|---|---|---|
+| Board nicht erreichbar | HTTP-Timeout, mDNS fehlgeschlagen | IP merken, Backoff, erneut versuchen; nicht als „Tisch aus“ deuten, solange mDNS nur pausiert |
+| WLAN weg | Keine Antwort | Firmware verbindet automatisch neu (20 s / 30 s / 2 min); nach 10 min Setup-Hotspot |
+| Board überlastet | **HTTP 503 `busy: low memory`**, `heap_largest` < 20 KB | Client bremst Polling/Uploads; `/sand_status` bleibt erreichbar |
+| SD-Karte fehlt/defekt | `sd_ok:false`, `error:60`, Playlist-Skip | Karte prüfen; Playlist bricht nach 5 Fehlern ab |
+| Endschalter ausgelöst | `state = Alarm` | Ursache prüfen, entsperren/Homing |
+| Homing fehlgeschlagen | `state` bleibt Alarm | Nicht fahren; Mechanik/Schalter prüfen |
+| Muster startet nicht | `canceled: file did not start` | Pfad/Datei prüfen; in Playlist wird übersprungen |
+| Stromausfall | `last_reset = power_on/brownout`, `uptime` klein | Position unbekannt → **Homing erzwingen** |
+| Panic / Watchdog | `last_reset = panic/task_wdt`, `/sand_coredump` | Backtrace mit passender `.elf` dekodieren |
+| OTA während Job | HTTP **409** | Warten, bis `state = Idle` |
+| Not-Aus | Hardware | Motorstrom abschalten — Software darf keine Voraussetzung sein |
 
-> Quellen: `connection_manager.py` (`connect_device()`, `device_init()`, `check_and_unlock_alarm()`, `check_idle()`); `pattern_manager.py` (`_execute_pattern_internal()`, `stop_actions()`, `move_polar()`); `main.py` (`/run_theta_rho`, `/stop_execution`, `/send_home`, `/send_coordinate`).
+### 6.2 Sicherheitsgrundsätze
 
----
-
-## 5. Fehlerfälle & Sicherheit
-
-### 5.1 Fehlerfall-Matrix (Software/Firmware)
-
-| Fall | Erkennung | Reaktion (Dune-Weaver-Vorbild) | Offene Frage für uns |
-|---|---|---|---|
-| Endschalter ausgelöst | `ALARM`, `Pn:` im Status | `$X` entsperren, sonst Homing erzwingen | Ist ein ausgelöster Schalter ein normaler Zustand oder ein Fehler? |
-| Homing fehlgeschlagen | `[MSG:Homed:X/Y]` fehlt | Homing als fehlgeschlagen markieren, Nutzer informieren | Nach wie vielen Versuchen abbrechen? |
-| G-code-Fehler | `error:N` | Muster stoppen (bei Syntaxfehlern ggf. 1× wiederholen) | Welche Codes sind wiederholbar? |
-| Antwort bleibt aus | Timeout | `?` abfragen; bei `Idle` weiter, bei `Run` warten, bei `Alarm` stoppen | Timeout-Werte pro Aktion festlegen |
-| Serien-/Datenfehler | fehlerhafte Zeilen, `MSG:ERR` | Puffer leeren, Befehl wiederholen (begrenzt) | Maximale Wiederholungen? |
-| Verbindung tot | Serial-/Socket-Fehler | Verbindung als getrennt markieren, Muster stoppen | Automatischer Reconnect? |
-| Nutzer-Stopp | API-Aufruf | Stop-Flag + Feed Hold, Warteschlange leeren | Soll die Kugel zum Rand fahren? |
-| Strom weg im Betrieb | Neustart | Position unbekannt → Homing erzwingen | Homing-Automatik beim Start? |
-| Positionsdrift | Ist-Position ≠ gespeicherte Position | Homing | Nach wie vielen Mustern automatisch nullen? |
-| Not-Aus | Hardware | **muss** Motorstrom abschalten, unabhängig von Software | Beschaltung und Ort des Not-Aus |
-
-### 5.2 Sicherheitsgrundsätze
-
-- **Software darf nie die einzige Schutzmaßnahme sein.** Not-Aus und (falls möglich) Soft-Limits gehören in die Hardware bzw. Firmware-Konfiguration.
+- **Software ist nie die einzige Schutzmaßnahme.** Not-Aus und mechanische Endanschläge gehören in die Hardware.
 - **Endschalter in NC-Logik** verdrahten (Drahtbruch wirkt wie ausgelöst).
 - **Verfahrwege** mechanisch so begrenzen, dass ein Softwarefehler keinen Schaden anrichtet.
-- **Homing** nach jedem Stromausfall erzwingen, da die Position sonst unbekannt ist.
-- **LEDs** dürfen die Bewegungssteuerung nicht blockieren oder zum Absturz bringen (eigene Stromversorgung, eigene Fehlerbehandlung).
+- **Homing nach jedem Stromausfall** erzwingen.
+- **LEDs** mit eigener Versorgung und Sicherung; sie dürfen die Bewegungssteuerung nicht abschalten.
+- **4 MB Flash** sind das Minimum; bei eigener Hardware lieber 8 MB (S3) nehmen.
+- **mDNS sparsam** einsetzen (≤ 10 Anfragen/s), sonst Heap-Kollaps.
+- **Status-Polling** bei Heap-Druck sofort zurückfahren.
 
 ---
 
-## 6. Offene Architektur-Entscheidungen
+## 7. Architektur-Entscheidungen
 
-Diese Punkte sind **bewusst nicht** entschieden und müssen im Team beschlossen werden:
+### 7.1 Entschieden (Option A — Single-ESP32)
 
-### 6.1 Transport Software ⇄ ESP32
-
-| Option | Vorteile | Nachteile |
+| # | Entscheidung | Begründung |
 |---|---|---|
-| A) USB-Serial (wie Dune Weaver) | bewährt, robust, kein Netzwerk nötig | braucht einen Host-Computer (Pi/PC) |
-| B) WLAN/WebSocket direkt zu FluidNC | weniger Hardware, flexibler Standort | Netzwerkabhängigkeit, Latenz, Sicherheit |
-| C) Beides (USB bevorzugt, WLAN als Fallback) | maximal flexibel | mehr Testaufwand |
+| 1 | **Ein ESP32** macht alles (Motor, Kinematik, Playlists, API, LEDs) | kein Pi, kein zweiter Controller, weniger Fehlerquellen |
+| 2 | **Polar-Umrechnung in der Firmware** | kurze Wege, ein Datenformat, kein Host nötig |
+| 3 | **theta/rho normiert** bleibt das kanonische Musterformat | tischunabhängig |
+| 4 | **HTTP/JSON über WLAN** als Steuerweg | zustandslos, mehrere Clients, im Referenz-Build erprobt |
+| 5 | **SD-Karte am ESP32** für Muster und Playlists | kein Netzwerk-Speicher nötig |
+| 6 | **LEDs direkt am ESP32** (RMT) | WLED und zweiter ESP32 entfallen |
+| 7 | **Firmware = FluidNC-Fork** | erprobte Motion-Basis, OTA, WLAN-Portal |
+| 8 | **Kein WebSocket** | im Sandtable-Build deaktiviert; HTTP reicht |
 
-### 6.2 Wo lebt die Polar→X/Y-Umrechnung?
+### 7.2 Offen (Team-Entscheidungen)
 
-| Option | Bedeutung |
-|---|---|
-| A) In der App/Software (wie Dune Weaver) | Firmware bleibt „dumm“ und austauschbar; Muster bleiben tischunabhängig |
-| B) In FluidNC über eine Kinematik-Konfiguration | Firmware wird komplexer; `kinematics:` ist in den Dune-Weaver-Configs leer, Unterstützung ist zu prüfen |
-| C) Als Vorverarbeitung in fertige G-code-Dateien | einfache Laufzeit, aber keine spontane Musteränderung |
-
-### 6.3 Koordinatensystem der Muster
-
-- **A) Polar `theta/rho` normiert** (Dune-Weaver-Weg): tischunabhängig, gleiche Datei für alle Tischgrößen.
-- **B) X/Y in mm** (Sandify-Weg): direkt, aber an die Tischgröße gebunden.
-- **Empfehlung zur Diskussion:** Polar als kanonisches Format behalten und nur an der Firmware-Grenze in mm umrechnen.
-
-### 6.4 LED-Topologie
-
-- eigener ESP32 mit WLED,
-- WLED auf separater Hardware,
-- LEDs am Backend-Rechner (GPIO),
-- oder LEDs nur dekorativ über eine unabhängige Steuerung ohne Anbindung an die Software.
-
-### 6.5 Homing-Konzept
-
-- **Crash-Homing:** einfach, keine Sensoren, aber mechanisch belastend.
-- **Sensor-Homing:** präziser und schonender, aber mehr Elektronik und Verkabelung.
-
-### 6.6 Software-Stack
-
-Laut `AGENTS.md` noch offen: Programmiersprache, Backend-Framework, ob ein Raspberry Pi nötig ist oder ein Browser direkt mit dem ESP32 spricht.
+| # | Thema | Optionen |
+|---|---|---|
+| 1 | **Board** | MKS-DLC32 V2.1 (4 MB, Standard-Referenz) vs. MKS DLC32 MAX S3 (8 MB) |
+| 2 | **LED-Streifen** | WS2812B / SK6812 RGBW / WS2815; Anzahl; 5 V vs. 12 V |
+| 3 | **Homing** | Sensor/Endschalter vs. Crash gegen Anschlag |
+| 4 | **Motortreiber** | stepstick (Referenz) vs. TMC2209 mit UART (Konflikt mit `gpio.18` beachten) |
+| 5 | **SD-Karte** | Größe, Marke, Montage/Zugänglichkeit |
+| 6 | **Not-Aus** | Beschaltung, Ort, Wirkung |
+| 7 | **Client** | Web-App, native App, Home Assistant, Skript |
+| 8 | **Passwort** | `$Sand/Password` setzen oder offen lassen |
 
 ---
 
-## 7. Begriffe kurz erklärt
+## 8. Begriffe kurz erklärt
 
 | Begriff | Bedeutung |
 |---|---|
-| **G-code** | Textbasierte Steuersprache für Werkzeugmaschinen, z. B. `G1 X10 Y5 F100` |
-| **GRBL / FluidNC** | Firmware/Protokoll für Schrittmotor-Steuerung auf Mikrocontrollern |
-| **STEP/DIR** | Zwei Signalleitungen pro Motor: Takt (Schritt) und Richtung |
-| **ENABLE** | Freigabeleitung für den Motortreiber (aktiv low = Treiber ein) |
+| **HTTP/JSON** | Textbasierte Web-Schnittstelle; Client fragt an, Board antwortet mit Daten |
+| **REST/zustandslos** | Jede Anfrage steht für sich; keine dauerhafte Sitzung nötig |
+| **mDNS** | Namensauflösung im LAN (`DWMP.local`) ohne zentralen DNS-Server |
+| **NVS** | Flash-Speicher des ESP32 für Einstellungen, die einen Neustart überleben |
+| **littlefs** | Kleines Dateisystem im Flash für `config.yaml` |
+| **OTA** | Firmware-Update über WLAN |
+| **RMT** | Hardware-Baustein des ESP32, der WS2812-Timing präzise erzeugt |
+| **I2SO** | Schieberegister auf dem DLC32, das STEP/DIR ausgibt |
+| **ThetaRho** | Kinematik: Winkel theta + normierter Radius rho |
+| **`.thr`** | Musterdatei: eine `theta rho`-Zeile pro Punkt |
+| **Coupling** | Mechanische Kopplung zwischen Dreh- und Radialachse |
+| **Feed** | Geschwindigkeit in mm/min |
 | **Homing** | Referenzfahrt zum Nullpunkt |
-| **`steps_per_mm`** | Anzahl Motor-Schritte für einen Millimeter Verfahrweg |
-| **Microstepping** | Unterteilung eines Vollschritts in kleinere Teilschritte |
-| **θ (theta)** | Drehwinkel des Arms in Radiant |
-| **ρ (rho)** | Normierter Abstand von der Tischmitte (0 = Mitte, 1 = Rand) |
-| **`.thr`** | Dune-Weaver-Musterdatei: eine `theta rho`-Zeile pro Punkt |
-| **Soft-Limits** | Software-Grenzen für den Verfahrweg |
-| **Pull-Off** | Rückzug von Endschalter nach dem Homing |
+| **Pull-Off** | Rückzug vom Endschalter nach dem Homing |
+| **Quiet Hours** | Zeitfenster, in denen der Tisch pausiert („Still Sands“) |
+| **Heap** | freier Arbeitsspeicher; `heap_largest` zeigt die größte zusammenhängende Lücke |
 
 ---
 
-## Anhang A: Datenblatt-Vorlage (Mechanik ↔ Software)
+## Anhang A: Datenblatt-Vorlage (Mechanik ⇄ Firmware)
 
-Diese Tabelle füllen wir gemeinsam aus. Sie ist die Grundlage für `hardware/fluidnc/config.yaml` und die Umrechnung in der Software.
+Diese Tabellen füllen wir gemeinsam aus. Sie sind die Grundlage für `hardware/fluidnc/config.yaml`.
 
 ### A.1 Mechanische Grundwerte
 
@@ -428,29 +599,28 @@ Diese Tabelle füllen wir gemeinsam aus. Sie ist die Grundlage für `hardware/fl
 |---|---|---|---|---|---|
 | Tischdurchmesser (Sandfläche) | – | | mm | Mechanik | offen |
 | Max. Radius der Kugel | – | | mm | Mechanik | offen |
-| Schrittwinkel Motor X (θ) | – | | ° | Elektronik | offen |
-| Schrittwinkel Motor Y (ρ) | – | | ° | Elektronik | offen |
+| Schrittwinkel Motor X (theta) | – | | ° | Elektronik | offen |
+| Schrittwinkel Motor Y (rho) | – | | ° | Elektronik | offen |
 | Microstepping X | – | | – | Elektronik | offen |
 | Microstepping Y | – | | – | Elektronik | offen |
-| Getriebeübersetzung X (Motor : Arm) | – | | – | Mechanik | offen |
-| Getriebeübersetzung Y (Motor : Radial) | – | | – | Mechanik | offen |
-| Riemenscheibe/Spindel X | – | | mm/U | Mechanik | offen |
-| Riemenscheibe/Spindel Y | – | | mm/U | Mechanik | offen |
-| **`steps_per_mm` X (θ)** | – | | steps/mm | Mechanik + Software | offen |
-| **`steps_per_mm` Y (ρ)** | – | | steps/mm | Mechanik + Software | offen |
-| Skalierungsfaktor X | – | | – | Software + Mechanik | offen |
-| Skalierungsfaktor Y | – | | – | Software + Mechanik | offen |
+| Getriebeübersetzung X | `gear_ratio` | | – | Mechanik | offen |
+| Weg pro Armumdrehung | `theta_mm_per_rev` | | mm/U | Mechanik | offen |
+| Radialhub (voller Weg) | `rho_mm` | | mm | Mechanik | offen |
+| Kopplung invertieren? | `invert_coupling` | | ja/nein | Mechanik | offen |
+| **`steps_per_mm` X** | – | | steps/mm | Mechanik + Software | offen |
+| **`steps_per_mm` Y** | – | | steps/mm | Mechanik + Software | offen |
 
 ### A.2 Grenzwerte & Dynamik
 
 | Größe | Symbol | Wert | Einheit | Verantwortlich | Status |
 |---|---|---|---|---|---|
-| Max. Verfahrweg X | – | | mm | Mechanik | offen |
-| Max. Verfahrweg Y | – | | mm | Mechanik | offen |
-| Max. Geschwindigkeit X | – | | mm/min | Mechanik + Elektronik | offen |
-| Max. Geschwindigkeit Y | – | | mm/min | Mechanik + Elektronik | offen |
-| Beschleunigung X | – | | mm/s² | Mechanik | offen |
-| Beschleunigung Y | – | | mm/s² | Mechanik | offen |
+| Max. Verfahrweg X | `max_travel_mm` | | mm | Mechanik | offen |
+| Max. Verfahrweg Y | `max_travel_mm` | | mm | Mechanik | offen |
+| Max. Geschwindigkeit X | `max_rate_mm_per_min` | | mm/min | Mechanik + Elektronik | offen |
+| Max. Geschwindigkeit Y | `max_rate_mm_per_min` | | mm/min | Mechanik + Elektronik | offen |
+| Beschleunigung X | `acceleration_mm_per_sec2` | | mm/s² | Mechanik | offen |
+| Beschleunigung Y | `acceleration_mm_per_sec2` | | mm/s² | Mechanik | offen |
+| Standard-Feed | `default_feed_mm_per_min` | | mm/min | Mechanik + Software | offen |
 | Zulässige Dauerbelastung Motor | – | | A | Elektronik | offen |
 
 ### A.3 Homing & Referenz
@@ -462,10 +632,9 @@ Diese Tabelle füllen wir gemeinsam aus. Sie ist die Grundlage für `hardware/fl
 | Homing-Richtung Y | | +/− | Mechanik | offen |
 | Homing-Geschwindigkeit X | | mm/min | Mechanik | offen |
 | Homing-Geschwindigkeit Y | | mm/min | Mechanik | offen |
-| Crash-Homing-Weg X | | mm | Mechanik | offen |
-| Crash-Homing-Weg Y | | mm | Mechanik | offen |
 | Pull-Off-Weg | | mm | Mechanik | offen |
-| Referenzwinkel θ nach Homing | | ° | Mechanik | offen |
+| Sensor-Offset theta | | ° | Mechanik | offen |
+| Auto-Home beim Boot? | | ja/nein | Mechanik + Software | offen |
 
 ### A.4 Kalibrierprotokoll
 
@@ -476,15 +645,20 @@ Diese Tabelle füllen wir gemeinsam aus. Sie ist die Grundlage für `hardware/fl
 
 ---
 
-## Anhang B: Pinout-Vorlage (Elektronik ↔ Firmware)
+## Anhang B: Pinout-Vorlage (Elektronik ⇄ Firmware)
 
-Diese Tabelle wird zum verbindlichen Datenblatt für `hardware/schematics/` und `hardware/fluidnc/config.yaml`. **Beide Dateien müssen dieselben Werte enthalten.**
+Diese Tabellen werden zum verbindlichen Datenblatt für `hardware/schematics/` und `hardware/fluidnc/config.yaml`. **Beide Dateien müssen dieselben Werte enthalten.**
 
 ### B.1 Controller & Board
 
 | Feld | Wert | Anmerkung |
 |---|---|---|
-| Board-Typ (FluidNC `board`) | | z. B. `MKS-DLC32 V2.1` oder `ESP32` |
+| Board-Typ (FluidNC `board`) | | `MKS-DLC32 V2.1` oder `MKS DLC32 MAX V1.0` |
+| MCU | | ESP32 / ESP32-S3 |
+| Flash-Größe | | **min. 4 MB**, empfohlen 8 MB |
+| PSRAM | | nein |
+| USB-Serial-Chip | | CH340 / CP210x |
+| Firmware-Build-Env | | `sandtable` / `sandtable_s3` |
 | Firmware-Version | | |
 | Logikpegel | 3,3 V | |
 | Stromversorgung Logik | | V / A |
@@ -496,17 +670,22 @@ Diese Tabelle wird zum verbindlichen Datenblatt für `hardware/schematics/` und 
 
 | Achse | Funktion | Treibertyp | STEP-Pin | DIR-Pin | ENABLE-Pin | Invertiert? | Max. Strom | Microstepping |
 |---|---|---|---|---|---|---|---|---|
-| X | Rotation (θ) | | | | | | | |
-| Y | Radial (ρ) | | | | | | | |
+| X | Rotation (theta) | | | | | | | |
+| Y | Radial (rho) | | | | | | | |
 
-**Bei Unipolar-Motoren (z. B. 28BYJ-48) statt STEP/DIR:**
+### B.3 SD-Karte (SPI)
 
-| Achse | Phase 0 | Phase 1 | Phase 2 | Phase 3 | Half-Step |
-|---|---|---|---|---|---|
-| X | | | | | |
-| Y | | | | | |
+| Signal | DLC32 V2.1 | DLC32 MAX | Anmerkung |
+|---|---|---|---|
+| MISO | `gpio.12` | `gpio.12` | |
+| MOSI | `gpio.13` | `gpio.14` | |
+| SCK | `gpio.14` | `gpio.13` | |
+| CS | `gpio.15` | `gpio.21` | |
+| Card-Detect | `NO_PIN` | `NO_PIN` | **nicht** anschließen |
+| Frequenz | 8 MHz | 8 MHz | |
+| Kartengröße / Typ | | | FAT32 |
 
-### B.3 Endschalter & Sensoren
+### B.4 Endschalter & Sensoren
 
 | Achse | Funktion | Pin | Schaltertyp (NO/NC) | Aktiver Pegel | Pull-Up/Down | Montageort | Kabelbruch → ausgelöst? |
 |---|---|---|---|---|---|---|---|
@@ -516,38 +695,36 @@ Diese Tabelle wird zum verbindlichen Datenblatt für `hardware/schematics/` und 
 | Y | Limit positiv | | | | | | |
 | – | Not-Aus / E-Stop | | | | | | |
 
-### B.4 LEDs
+### B.5 LEDs (am selben ESP32)
 
 | Feld | Wert | Anmerkung |
 |---|---|---|
-| LED-Typ | | z. B. WS2812B, WS2815 |
-| Anzahl LEDs | | |
-| Farbordnung (RGB/GRB/RGBW) | | |
-| Datenpin | | |
-| Controller | | ESP32 / WLED / Backend |
-| Versorgungsspannung | | V |
+| LED-Typ | | WS2812B / SK6812 RGBW / WS2815 |
+| Anzahl LEDs | | 1–300 (`$LED/Count`) |
+| Farbordnung | | RGB / GRB / RGBW |
+| Datenpin | | DLC32 V2.1: `gpio.18`; MAX: `gpio.2` |
+| Controller | **ein ESP32** | kein WLED, kein zweiter Controller |
+| Versorgungsspannung | | 5 V / 12 V |
 | Pegelwandler nötig? | | 3,3 V → 5 V |
 | Max. Stromaufnahme | | A |
+| Sicherung | | A |
 
-### B.5 Weitere Signale
+### B.6 Weitere Signale
 
 | Signal | Pin | Funktion | Anmerkung |
 |---|---|---|---|
 | Bedientaster 0 | | z. B. `G90` (Absolutmodus) | |
-| Bedientaster 1 | | | |
-| UART TX (TMC2209) | | | |
-| UART RX (TMC2209) | | | |
-| SD-Karte CS | | | |
-| I2S-Expander BCK | | | nur bei DLC32 |
-| I2S-Expander DATA | | | nur bei DLC32 |
-| I2S-Expander WS | | | nur bei DLC32 |
+| I2SO BCK / DATA / WS | | nur DLC32 V2.1 | |
+| UART TX / RX (TMC2209) | | nur wenn `gpio.18` frei bleibt | Konflikt mit LED! |
 
-### B.6 Abgleich Schaltplan ↔ `config.yaml`
+### B.7 Abgleich Schaltplan ↔ `config.yaml`
 
 - [ ] Jeder Pin im Schaltplan hat einen Eintrag in der `config.yaml`.
 - [ ] Jeder Pin in der `config.yaml` existiert im Schaltplan.
 - [ ] Aktive Pegel (`:low`, `:high`, `:pu`, `:pd`) stimmen überein.
 - [ ] Endschalter-Logik (NO/NC) ist in beiden Dokumenten gleich beschrieben.
+- [ ] SD-Card-Detect ist `NO_PIN`.
+- [ ] LED-Datenpin ist ein echtes GPIO (kein I2SO-Pin, kein geteiltes Endschalter-Netz).
 - [ ] Not-Aus ist geprüft und funktioniert unabhängig von der Software.
 - [ ] Pinout ist mit Datum und Verantwortlichem versioniert.
 
@@ -557,29 +734,39 @@ Diese Tabelle wird zum verbindlichen Datenblatt für `hardware/schematics/` und 
 
 | Ordner/Datei | Inhalt |
 |---|---|
-| `docs/TEAM_HANDOUT.md` | Einseitige Kurzfassung für das Team-Meeting |
-| `docs/SYSTEM_ARCHITEKTUR.md` | Dieses technische Nachschlagewerk |
+| `docs/SYSTEM_ARCHITEKTUR.md` | Dieses Dokument (Architektur + Meeting-Kurzfassung) |
+| `docs/SPEZIFIKATION_TODO.md` | Ausfüllbare Abstimmungs- und Aufgabenliste |
 | `docs/SOURCES.md` | Zentrales Quellenverzeichnis (Belegpflicht) |
 | `docs/PLAN.md` | Architektur- und Planungsentscheidungen (noch anzulegen) |
 | `hardware/schematics/` | Schaltpläne, Pinout, Endschalter, LEDs |
 | `hardware/fluidnc/config.yaml` | FluidNC-Konfiguration unseres Tisches (noch anzulegen) |
 | `src/` | Unser eigener Quellcode (noch leer) |
-| `original-source/` | **Nur Referenz** — niemals verändern |
+| `original-source/dune-weaver/` | Host-Referenz (nur lesen) |
+| `original-source/dune-weaver-firmware/` | Single-ESP32-Firmware-Referenz (nur lesen) |
+| `original-source/sandify/` | Muster-Generator-Referenz (nur lesen) |
 
 ---
 
 ## Anhang D: Quellen-Beleg
 
-Die vollständige, zentrale Liste steht in [`SOURCES.md`](./SOURCES.md). Kurzübersicht der Hauptdateien, aus denen dieses Dokument abgeleitet wurde:
+Die vollständige Liste steht in [`SOURCES.md`](./SOURCES.md). Hauptquellen dieses Dokuments:
 
 | Baustein | Originalpfad |
 |---|---|
-| Systemaufteilung, Polar-Koordinaten, `.thr`-Format | `original-source/dune-weaver/README.md` |
-| Verbindung, G-code-Versand, Status, Alarm, Homing | `original-source/dune-weaver/modules/connection/connection_manager.py` |
-| FluidNC-Konfigurationszugriff | `original-source/dune-weaver/modules/connection/fluidnc_config.py` |
-| Polar→X/Y-Umrechnung, Motion-Thread | `original-source/dune-weaver/modules/core/pattern_manager.py` |
-| Persistierte Maschinenparameter | `original-source/dune-weaver/modules/core/state.py` |
-| Pin-Belegung, Dynamik, Verfahrwege | `original-source/dune-weaver/firmware/dune_weaver/config.yaml` (+ Varianten) |
-| LED über WLED / GPIO | `original-source/dune-weaver/modules/led/` |
-| REST-API und Statusmeldungen | `original-source/dune-weaver/main.py` |
-| Kalibrierwerkzeug | `original-source/dune-weaver/steps_calibration/` |
+| Single-ESP32-Zielbild | `original-source/dune-weaver-firmware/README.md` |
+| Portierung Host → Firmware | `original-source/dune-weaver-firmware/PORTING.md` |
+| HTTP-Vertrag & Status-Schema | `original-source/dune-weaver-firmware/API.md` |
+| Befehls-/Routen-Übersicht | `original-source/dune-weaver-firmware/COMMANDS.md` |
+| Polar-Kinematik | `original-source/dune-weaver-firmware/FluidNC/src/Kinematics/ThetaRho.{h,cpp}` |
+| `.thr`-Parser | `original-source/dune-weaver-firmware/FluidNC/src/Kinematics/ThrTranslator.{h,cpp}` |
+| Playlist-Runner | `original-source/dune-weaver-firmware/FluidNC/src/Playlist.{h,cpp}` |
+| LED-Engine | `original-source/dune-weaver-firmware/FluidNC/src/Leds.{h,cpp}` |
+| API/Status-Code | `original-source/dune-weaver-firmware/FluidNC/src/SandApi.{h,cpp}`, `SandStatus.{h,cpp}` |
+| HTTP-Server | `original-source/dune-weaver-firmware/FluidNC/src/WebUI/WebServer.cpp` |
+| WLAN-Portal | `original-source/dune-weaver-firmware/FluidNC/src/WebUI/WifiConfig.*` |
+| Board-Konfiguration V2.1 | `original-source/dune-weaver-firmware/config_dwg_thetarho.yaml` |
+| Board-Konfiguration S3 | `original-source/dune-weaver-firmware/config_dlc32max_thetarho.yaml` |
+| Build/Flash-Partitionen | `original-source/dune-weaver-firmware/platformio.ini` |
+| Host-Konzept (Vergleich) | `original-source/dune-weaver/README.md` |
+| Host-Verbindungslogik (historisch) | `original-source/dune-weaver/modules/connection/connection_manager.py` |
+| Host-Polar-Mathematik (historisch) | `original-source/dune-weaver/modules/core/pattern_manager.py` |
