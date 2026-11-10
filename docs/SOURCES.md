@@ -34,7 +34,7 @@
 | **abgeleitet** | Konzept/Verhalten als Vorbild genutzt, kein Code kopiert |
 | **Referenz** | Nur gelesen und dokumentiert (z. B. für Architekturentscheidungen) |
 
-> **Aktueller Stand:** Es wurde noch **kein Code** in `src/` übernommen. Alle Einträge unten sind derzeit **Referenz** bzw. **abgeleitet** (Konzept-Dokumentation). Sobald Code entsteht, wird der Status auf „übernommen“ oder „portiert“ geändert und der Code-Kommentar ergänzt.
+> **Aktueller Stand:** Seit dem Start der Firmware-Programmierung liegt mit `src/firmware/` eine vollständige Arbeitskopie des DW-FW-Repos vor (DW-FW-021). Eigene Ergänzungen (DW-FW-022) sind als Eigenentwicklung markiert; alle übrigen Einträge bleiben Referenz.
 
 ---
 
@@ -132,9 +132,11 @@
 
 | ID | Baustein | Originalpfad | Art | Verwendung bei uns | Status |
 |---|---|---|---|---|---|
-| DW-FW-012 | Board-Konfiguration **MKS-DLC32 V2.1** (ESP32, 4 MB): I2SO, SD-SPI, LED `gpio.18`, Endschalter, Kinematik, Achsen, Makros | `original-source/dune-weaver-firmware/config_dwg_thetarho.yaml` | Konzept (Code-Vorbild) | `docs/SYSTEM_ARCHITEKTUR.md` Abschnitt 3; `docs/SPEZIFIKATION_TODO.md` 2.1–2.7 | Referenz |
-| DW-FW-013 | Board-Konfiguration **MKS DLC32 MAX V1.0** (ESP32-S3, 8 MB): direkte GPIOs, SD-SPI, LED `gpio.2`, Endschalter | `original-source/dune-weaver-firmware/config_dlc32max_thetarho.yaml` | Konzept (Code-Vorbild) | `docs/SYSTEM_ARCHITEKTUR.md` Abschnitt 3; `docs/SPEZIFIKATION_TODO.md` 2.1–2.7 | Referenz |
+| DW-FW-012 | Board-Konfiguration **MKS-DLC32 V2.1** (ESP32, 4 MB): I2SO, SD-SPI, LED `gpio.18`, Endschalter, Kinematik, Achsen, Makros | `original-source/dune-weaver-firmware/config_dwg_thetarho.yaml` | Konzept (Code-Vorbild) | `hardware/README.md`; `docs/SYSTEM_ARCHITEKTUR.md` Abschnitt 3; `docs/SPEZIFIKATION_TODO.md` 2.1–2.7; **Vorlage für `hardware/fluidnc/config.yaml`** | Referenz |
+| DW-FW-013 | Board-Konfiguration **MKS DLC32 MAX V1.0** (ESP32-S3, 8 MB): direkte GPIOs, SD-SPI, LED `gpio.2`, Endschalter | `original-source/dune-weaver-firmware/config_dlc32max_thetarho.yaml` | Konzept (Code-Vorbild) | `docs/SYSTEM_ARCHITEKTUR.md` Abschnitt 3; `docs/SPEZIFIKATION_TODO.md` 2.1–2.7; **Vergleichsreferenz** (nicht mehr Vorlage — unser Board ist der V2.1) | Referenz |
 | DW-FW-014 | Build-Umgebungen `sandtable` / `sandtable_s3`, Partitionen (`min_littlefs.csv`, `sandtable_8MB.csv`), Flash-Budget | `original-source/dune-weaver-firmware/platformio.ini`, `.../min_littlefs.csv`, `.../sandtable_8MB.csv` | Konzept | `docs/SYSTEM_ARCHITEKTUR.md` Abschnitt 3.1; `docs/SPEZIFIKATION_TODO.md` 2.1 | Referenz |
+
+> **Eigene Erweiterung (implementiert, Test ausstehend):** Die Potis an `gpio.32` (LED-Helligkeit) und `gpio.33` (Feedrate-Override) werden jetzt über die eigene `analog_controls:`-Sektion und `AnalogControls` in C++ per ADC gelesen — siehe **DW-FW-022** in Abschnitt 5.7. `user_inputs/analog*` bleibt davon unberührt (die Firmware liest diese weiterhin digital).
 
 ### 5.6 Test, Release & OTA
 
@@ -142,6 +144,14 @@
 |---|---|---|---|---|---|
 | DW-FW-018 | Hardware-in-the-Loop-, Soak- und Fixture-Tests (Verhalten über lange Läufe) | `original-source/dune-weaver-firmware/hil/`, `.../soak/`, `.../fixture_tests/` | Konzept | Abnahme-/Testkonzept (Abschnitt 4) | Referenz |
 | DW-FW-019 | Release-Bau und OTA-Images (`esp32-firmware.bin` / `esp32s3-firmware.bin`), Update-Endpunkt | `original-source/dune-weaver-firmware/build-dw-release.py`, `.../build-release.py`, `.../releases/`, `.../FluidNC/src/WebUI/OTA.cpp` | Konzept | `docs/SYSTEM_ARCHITEKTUR.md` Abschnitt 5.6 | Referenz |
+
+### 5.7 Unsere Firmware-Arbeitskopie & eigene Erweiterungen
+
+| ID | Baustein | Originalpfad | Art | Verwendung bei uns | Status |
+|---|---|---|---|---|---|
+| DW-FW-021 | Arbeitskopie der Dune-Weaver-Firmware (FluidNC-v3.9.5-Fork) als Basis für eigene Firmware-Änderungen; `original-source/` bleibt unverändert | `original-source/dune-weaver-firmware/` (kompletter Baum, 907 Dateien) | übernommen (1:1 kopiert) | `src/firmware/` | übernommen |
+| DW-FW-022 | ADC-Auswertung der beiden Bedienpotis: `analog_controls:`-Sektion, Mittelwertbildung, Deadband, eigener FreeRTOS-Task; LED-Helligkeit über `Leds::setPotBrightness()`, Feedrate direkt über `sys.f_override` (geklemmt auf `FeedOverride::Min/Max`) | Eigenentwicklung; Vorbilder: `original-source/dune-weaver-firmware/FluidNC/src/Machine/UserInputs.cpp`, `.../src/Config.h`, `.../src/Leds.cpp`, `.../src/Planner.cpp` | abgeleitet / Eigenentwicklung | `src/firmware/FluidNC/src/Machine/AnalogControls.h`, `.../AnalogControls.cpp`; Änderungen in `.../Machine/MachineConfig.h/.cpp`, `.../Main.cpp`, `.../Leds.h/.cpp`; Testkonfiguration `hardware/fluidnc/config_dev_esp32.yaml` | abgeleitet (Build ok, Hardware-Test ausstehend) |
+| DW-FW-023 | Build-Fix: `git-version.py` bricht nicht mehr ab, wenn das umgebende Git-Repo keinen `remote.origin.url` besitzt (Fallback ` (noRemote)`); betrifft nur die Versionsanzeige, nicht die Firmware-Funktion | `original-source/dune-weaver-firmware/git-version.py` | angepasst (kleine Änderung) | `src/firmware/git-version.py` | angepasst |
 
 ---
 
@@ -178,5 +188,5 @@ Für Host-Referenzen (`DW-…`) gilt dieselbe Vorlage mit `original-source/dune-
 1. **Dune Weaver** (`original-source/dune-weaver`) ist dual lizenziert: **GPL-3.0** für Open-Source-/Privatnutzung und eine **kommerzielle Lizenz** für proprietäre Nutzung.
 2. **Dune Weaver Firmware** (`original-source/dune-weaver-firmware`) ist ein Fork von **FluidNC v3.9.5** und steht damit unter **GPLv3**. Das gilt für den gesamten Firmware-Code inklusive der Sandtable-Erweiterungen (`ThetaRho`, `Playlist`, `Leds`, `SandApi`, `SandStatus`).
 3. **Konsequenz:** Wer Code aus einem dieser Repositories übernimmt oder portiert, muss die GPL-Bedingungen einhalten — insbesondere Quellenangabe, Lizenzmitteilung und die Weitergabe abgeleiteter Werke unter GPL. Für unseren Eigenbau ist das unkritisch, solange wir nicht kommerziell/proprietär veröffentlichen.
-4. **Solange die Lizenzfrage nicht geklärt ist**, werden nur **Konzepte und Abläufe** übernommen (Status „Referenz“/„abgeleitet“), kein Code. Die Entscheidung ist in `docs/PLAN.md` bzw. im Entscheidungsprotokoll (`docs/SPEZIFIKATION_TODO.md`, Abschnitt 5) zu dokumentieren.
+4. **Arbeitskopie:** `src/firmware/` ist eine 1:1-Kopie des GPLv3-lizenzierten DW-FW-Repos. Eigene Änderungen daran (z. B. `AnalogControls`) stehen ebenfalls unter GPLv3. Für den privaten Eigenbau ist das unkritisch; bei einer Weitergabe/Veröffentlichung müssen Quellenangabe, Lizenztext und die übrigen GPL-Pflichten eingehalten werden. Eine kommerzielle/proprietäre Nutzung ist vorher gesondert zu klären.
 5. **Marken/Herkunft:** „FluidNC“ und „Dune Weaver“ bleiben fremde Projekte; unsere Doku nennt sie als Quelle, nicht als Eigenentwicklung.

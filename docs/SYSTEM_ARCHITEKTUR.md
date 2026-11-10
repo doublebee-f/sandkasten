@@ -13,13 +13,13 @@
 
 ## Auf einen Blick (für das Team-Meeting)
 
-**Ein Satz:** Der Nutzer bedient eine App oder den Browser, die App schickt per WLAN einen HTTP-Befehl an **einen einzigen ESP32**, und dieser ESP32 rechnet das Muster selbst in Motor-Schritte um, liest die Playlist von der SD-Karte und steuert zusätzlich die LEDs.
+**Ein Satz:** Der Nutzer bedient unsere **eigene Web-App im Browser**, die App schickt per WLAN einen HTTP-Befehl an **einen einzigen ESP32**, und dieser ESP32 rechnet das Muster selbst in Motor-Schritte um, liest die Playlist von der SD-Karte und steuert zusätzlich die LEDs.
 
 ### Block-Diagramm
 
 ```mermaid
 flowchart TD
-    U["Nutzer<br/>Handy-App · Browser · Skript"] --> C1
+    U["Nutzer<br/>eigene Web-App (Browser)"] --> C1
 
     subgraph L1["EBENE 1 · Client (nur Bedienung)"]
         C1["UI<br/>Muster wählen · Playlist · Start/Stopp"]
@@ -59,7 +59,7 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     actor N as Nutzer
-    participant APP as Client (App/Browser)
+    participant APP as Client (eigene Web-App)
     participant ESP as ESP32 (FluidNC-Fork)
     participant SD as SD-Karte
     participant MOT as Motoren & Mechanik
@@ -78,13 +78,23 @@ sequenceDiagram
     APP-->>N: "Muster fertig"
 ```
 
+### Was bereits festgelegt ist
+
+1. **Board:** **MKS-DLC32 V2.1** (ESP32, 4 MB) mit I2SO-Schieberegister.
+2. **LED-Streifen:** **SEZO WS2812B ECO (WS2812E)**, 1 m, 60 LEDs, 5 V, GRB, Datenpin `gpio.18`.
+3. **Motortreiber:** **TMC2209 im Standalone-Betrieb** (Microstepping per Jumper).
+4. **SD-Karte:** **integrierter microSD-Slot** des V2.1 (SPI `gpio.12/13/14/15`).
+5. **Client:** **ausschließlich eigene Web-App**.
+6. **Potis:** Poti 1 = **LED-Helligkeit**, Poti 2 = **Feedrate-Override** (ADC-Erweiterung implementiert).
+
 ### Die Entscheidungen, die noch offen sind
 
-1. **Board:** MKS-DLC32 V2.1 (ESP32, 4 MB) oder MKS DLC32 MAX (ESP32-S3, 8 MB)?
-2. **LED-Streifen:** Anzahl, Typ (WS2812B / SK6812 RGBW / WS2815) und Spannung (5 V / 12 V)?
-3. **Homing:** Sensor/Endschalter oder Crash gegen den Anschlag?
+1. **Homing:** Sensor/Endschalter oder Crash gegen den Anschlag?
+2. **Not-Aus:** Beschaltung und Wirkung.
+3. **API-Passwort** und **GPLv3-Freigabe**.
+4. **SD-Kartengröße / FAT32** (kurz im Meeting bestätigen).
 
-> Diese und alle weiteren Werte werden in [`SPEZIFIKATION_TODO.md`](./SPEZIFIKATION_TODO.md) eingetragen.
+> Diese und alle weiteren Werte werden in [`SPEZIFIKATION_TODO.md`](./SPEZIFIKATION_TODO.md) eingetragen. Die verbindliche Hardware-Übersicht steht in [`hardware/README.md`](../hardware/README.md).
 
 ---
 
@@ -111,7 +121,7 @@ sequenceDiagram
 
 | Ebene | Wer | Aufgabe |
 |---|---|---|
-| **1 · Client** | Handy-App, Browser, Skript | Bedienen und anzeigen. Rechnet **nichts** — schickt nur Befehle und liest Status. |
+| **1 · Client** | Eigene Web-App im Browser | Bedienen und anzeigen. Rechnet **nichts** — schickt nur Befehle und liest Status. |
 | **2 · ESP32** | ein MKS-DLC32 mit FluidNC-Fork | Alles „Denkerische“: HTTP-API, Muster lesen, theta/rho umrechnen, Playlists, LEDs, SD. |
 | **3 · Hardware** | Treiber, Motoren, Mechanik, Sensoren, LED-Strip | Bewegung und Licht. |
 
@@ -140,11 +150,11 @@ sequenceDiagram
 | Auto-Erkennung des Tischtyps über `steps_per_mm` | Explizite Werte in `config.yaml` |
 | WebSocket-Steuerung | Zustandsloses HTTP (WebSocket ist im Build deaktiviert) |
 
-> **Wichtig:** Die Firmware ist **headless** — sie liefert keine Web-Oberfläche aus. `GET /` zeigt nur das WLAN-Einrichtungsportal. Die eigentliche Bedienoberfläche gehört zum Client (App/Browser).
+> **Wichtig:** Die Firmware ist **headless** — sie liefert keine Web-Oberfläche aus. `GET /` zeigt nur das WLAN-Einrichtungsportal. Die eigentliche Bedienoberfläche gehört zur **eigenen Web-App** (Browser).
 
 ### 1.4 Ein Durchlauf in einem Satz
 
-App sendet `$Sand/Run=/patterns/x.thr` → Firmware öffnet die Datei auf der SD-Karte → übersetzt jede `theta rho`-Zeile in einen Fahrbefehl → ThetaRho rechnet in Motor-Schritte um → STEP/DIR bewegt die Motoren → App pollt `/sand_status` und zeigt Fortschritt, bis `state` wieder `Idle` ist.
+App sendet `$Sand/Run=/patterns/x.thr` → Firmware öffnet die Datei auf der SD-Karte → übersetzt jede `theta rho`-Zeile in einen Fahrbefehl → ThetaRho rechnet in Motor-Schritte um → STEP/DIR bewegt die Motoren → die Web-App pollt `/sand_status` und zeigt Fortschritt, bis `state` wieder `Idle` ist.
 
 ---
 
@@ -258,7 +268,7 @@ App sendet `$Sand/Run=/patterns/x.thr` → Firmware öffnet die Datei auf der SD
 
 ### 2.7 Was wir für S1 festlegen müssen
 
-1. Client-Typ (Web-App, native App, Home-Assistant) und dessen Stack.
+1. Stack der **eigenen Web-App** (Framework, Build, Hosting) — der Client-Typ ist festgelegt.
 2. Polling-Intervall und Backoff-Regeln in der App.
 3. Passwort ja/nein, und wie es verteilt wird.
 4. Umgang mit mehreren Bedienern („wer steuert gerade?“ ist App-Aufgabe).
@@ -269,32 +279,42 @@ App sendet `$Sand/Run=/patterns/x.thr` → Firmware öffnet die Datei auf der SD
 
 Die Firmware-Konfiguration ist die **Übersetzungsstelle** zwischen Schaltplan und Software. Jeder Pin im Schaltplan muss dort mit Funktion, Pegel und ggf. Pull-Widerstand stehen.
 
-### 3.1 Board-Varianten (beide gleichrangig als Referenz)
+### 3.1 Board-Varianten und unser Aufbau
 
-| Merkmal | MKS-DLC32 V2.1 (Standard-Referenz) | MKS DLC32 MAX V1.0 (Alternative) |
-|---|---|---|
-| MCU | ESP32 (WROOM) | ESP32-S3 |
-| Flash | **4 MB** (2 × 1,92 MB OTA + 192 KB littlefs) | **8 MB** |
-| PSRAM | nein | nein |
-| Build-Env | `sandtable` | `sandtable_s3` |
-| Partitionen | `min_littlefs.csv` | `sandtable_8MB.csv` |
-| Schritt-Signale | über **I2SO-Schieberegister** | direkte GPIOs |
-| STEP/DIR X (theta) | `i2so.1` / `i2so.2` | `gpio.16` / `gpio.15:low` |
-| STEP/DIR Y (rho) | `i2so.5` / `i2so.6:low` | `gpio.7` / `gpio.6` |
-| Shared Enable | `i2so.0` | `gpio.8` |
-| Endschalter X/Y | `gpio.36:low` / `gpio.35:low` | `gpio.39:low` / `gpio.40:low` |
-| SD SPI | MISO 12, MOSI 13, SCK 14, CS 15 | MISO 12, MOSI 14, SCK 13, CS 21 |
-| LED-Daten | **`gpio.18`** | **`gpio.2`** |
-| USB-Serial | CP210x/CH340 (115200) | CH340 |
-| Besonderheit | `uart1` wurde für `gpio.18` entfernt → **kein TMC2209-UART** | kein I2SO; LED auf Laser-TTL |
+> **Unser Tisch nutzt den MKS-DLC32 V2.1.** Die V2.1-Referenz `DW-FW-012` ist die Vorlage; der MKS DLC32 MAX (`DW-FW-013`) bleibt Vergleichsreferenz. Die verbindliche Pin-Liste steht in [`hardware/README.md`](../hardware/README.md) und [`hardware/fluidnc/config.yaml`](../hardware/fluidnc/config.yaml).
 
-**Firmware-Budget:** Das ESP32-Image ist zu ca. **80 %** gefüllt. 4 MB sind das Minimum; die S3-Variante hat mit 8 MB deutlich Luft.
+| Merkmal | MKS-DLC32 V2.1 (Referenz) | MKS DLC32 MAX V1.0 (Alternative) | **Unser Aufbau (V2.1)** |
+|---|---|---|---|
+| MCU | ESP32 (WROOM) | ESP32-S3 | ESP32 (WROOM) |
+| Flash | **4 MB** (2 × 1,92 MB OTA + 192 KB littlefs) | **8 MB** | **4 MB** (Image ~80 % voll) |
+| PSRAM | nein | nein | nein |
+| Build-Env | `sandtable` | `sandtable_s3` | `sandtable` |
+| Partitionen | `min_littlefs.csv` | `sandtable_8MB.csv` | `min_littlefs.csv` |
+| Schritt-Signale | über **I2SO-Schieberegister** | direkte GPIOs | **I2SO-Schieberegister** |
+| STEP/DIR X (theta) | `i2so.1` / `i2so.2` | `gpio.16` / `gpio.15:low` | `i2so.1` / `i2so.2` |
+| STEP/DIR Y (rho) | `i2so.5` / `i2so.6:low` | `gpio.7` / `gpio.6` | `i2so.5` / `i2so.6:low` |
+| Shared Enable | `i2so.0` | `gpio.8` | `i2so.0` (active low, ohne `:low`) |
+| Endschalter X/Y | `gpio.36:low` / `gpio.35:low` | `gpio.39:low` / `gpio.40:low` | `gpio.36:low` / `gpio.35:low` ⚠️ vorläufig, Homing offen |
+| SD SPI | MISO 12, MOSI 13, SCK 14, CS 15 | MISO 12, MOSI 14, SCK 13, CS 21 | MISO 12, MOSI 13, SCK 14, CS 15 (integrierter Slot) |
+| LED-Daten | **`gpio.18`** | **`gpio.2`** | **`gpio.18`** |
+| Step-Engine | `I2S_*` (I2SO) | `Timed` | **`I2S_STATIC`** |
+| USB-Serial | CP210x/CH340 (115200) | CH340 | CH340 (beim ersten Anschluss prüfen) |
+| Besonderheit | `uart1` wurde für `gpio.18` entfernt → **kein TMC2209-UART** | kein I2SO; LED auf Laser-TTL | TMC2209 **Standalone**; Potis `gpio.32`/`33` (ADC-Firmware implementiert), `macro0_pin: NO_PIN` |
+
+**Abweichungen unseres Aufbaus gegenüber der V2.1-Referenz:**
+
+- `macro0_pin: NO_PIN`, weil `gpio.33` als **Poti 2** (Feedrate-Override) reserviert ist.
+- **Poti 1/2** auf `gpio.32`/`gpio.33` (ADC1); die ADC-Auswertung ist als `analog_controls:` (`AnalogControls`) implementiert. In der produktiven `config.yaml` bleiben beide bis zur Hardware-Prüfung auf `NO_PIN`; im Dev-Test (`config_dev_esp32.yaml`) sind sie aktiv.
+- LED-Streifen mit **60 Pixeln** und **GRB** (Referenz: 75 Pixel, RGB).
+- Endschalter-Pins sind **vorläufig**; das Homing-Verfahren ist noch nicht entschieden.
+
+**Firmware-Budget:** Das ESP32-Image ist zu ca. **80 %** gefüllt. 4 MB sind das Minimum — unser V2.1 liegt genau dort. Updates und neue Features müssen das Flash-Budget im Auge behalten.
 
 ### 3.2 Wichtige FluidNC-Konfigurationsschlüssel
 
 | Bereich | Schlüssel | Bedeutung |
 |---|---|---|
-| Board | `board` | exakter Boardname für die Pin-Definition |
+| Board | `board` | **nur Anzeige-Label** (wird beim Boot geloggt); Pins stehen ausschließlich explizit in der Config |
 | Kinematik | `kinematics: ThetaRho:` mit `theta_mm_per_rev`, `rho_mm`, `gear_ratio`, `invert_coupling`, `default_feed_mm_per_min` | Polar-Mathematik |
 | Achsen | `axes/x|y/steps_per_mm`, `max_rate_mm_per_min`, `acceleration_mm_per_sec2`, `max_travel_mm`, `soft_limits` | Dynamik und Grenzen |
 | Motoren | `axes/.../motor0/stepstick/step_pin`, `direction_pin`, `disable_pin` | STEP/DIR/ENABLE |
@@ -318,7 +338,7 @@ Die Firmware-Konfiguration ist die **Übersetzungsstelle** zwischen Schaltplan u
 | Endschalter X / Y | `gpio.36:low` / `gpio.35:low` |
 | SD MISO / MOSI / SCK / CS | `gpio.12` / `gpio.13` / `gpio.14` / `gpio.15` |
 | LED-Daten | `gpio.18` |
-| Makro-Taster | `gpio.33:pu:low` |
+| Makro-Taster | `gpio.33:pu:low` → bei uns **Poti 2** (`macro0_pin: NO_PIN`) |
 
 **MKS DLC32 MAX (ESP32-S3)**
 
@@ -333,19 +353,34 @@ Die Firmware-Konfiguration ist die **Übersetzungsstelle** zwischen Schaltplan u
 
 > **Falle:** Auf dem MAX sind `gpio.39/40/41` geteilte Endschalter-/Probe-/Door-Netze mit Eingangskonditionierung. Sie sehen wie freie GPIOs aus, taugen aber **nicht** als LED-Datenleitung — der Streifen bleibt dunkel.
 
+**Unser Tisch (MKS-DLC32 V2.1, `hardware/fluidnc/config.yaml`)**
+
+| Signal | Pin | Status |
+|---|---|---|
+| I2SO BCK / DATA / WS | `gpio.16` / `gpio.21` / `gpio.17` | fest (V2.1) |
+| X STEP / DIR (theta) | `i2so.1` / `i2so.2` | fest |
+| Y STEP / DIR (rho) | `i2so.5` / `i2so.6:low` | fest |
+| Enable (shared, active low) | `i2so.0` | fest (ohne `:low`) |
+| Endschalter X / Y | `gpio.36:low` / `gpio.35:low` | ⚠️ vorläufig, Homing offen |
+| SD MISO / MOSI / SCK / CS | `gpio.12` / `gpio.13` / `gpio.14` / `gpio.15` | fest (integrierter Slot) |
+| LED-Daten | `gpio.18` | fest (RMT-Kanal 6) |
+| Poti 1 / Poti 2 | `gpio.32` / `gpio.33` | ADC-Code implementiert, Hardware-Test ausstehend |
+
 ### 3.4 SD-Karte
 
-- **SPI-Anbindung**, 8 MHz, `card_detect_pin: NO_PIN` (beim MAX würde ein Card-Detect fälschlich „nicht gefunden“ melden).
+- **Integrierter microSD-Slot** des MKS-DLC32 V2.1.
+- **SPI-Anbindung** `gpio.12/13/14/15`, 8 MHz, `card_detect_pin: NO_PIN` (beim MAX würde ein Card-Detect fälschlich „nicht gefunden“ melden).
 - Dateisystem **FAT32**; die Referenzbibliothek belegt ~580 MB (Muster + Thumbnails) → Karte großzügig wählen.
 - Ablage: `/patterns/*.thr`, `/playlists/*.txt`, Clear-Muster im Root, `/patterns/index.json` als Katalog.
 - SD ist **Pflicht** — ohne Karte gibt es keine Muster und keine Playlists.
 
 ### 3.5 LEDs
 
-- Typen: **WS2812B**, **SK6812 (RGBW)**, **WS2815** — 3 oder 4 Byte pro Pixel.
+- **Unser Streifen:** **SEZO WS2812B ECO (WS2812E)**, 1 m, **60 LEDs**, **5 V**, Farbordnung **GRB**, Datenpin **`gpio.18`**.
 - Ansteuerung über **RMT** auf demselben ESP32; Konfiguration `data_pin`, `num_leds` (1–300), `color_order` (RGB/GRB/…/RGBW), `frame_ms` (~30 fps).
 - **Ein** Streifen pro Board; der Datenpin muss ein echtes GPIO sein (kein I2SO-Pin).
-- 3,3-V-Datensignal an 5-V-Streifen funktioniert bei kurzen Leitungen oft; sonst **Pegelwandler**.
+- 3,3-V-Datensignal an 5-V-Streifen funktioniert bei kurzen Leitungen oft; sonst **Pegelwandler**. Zusätzlich 330–470 Ω in Reihe und 1000 µF nahe am Streifen empfohlen.
+- **Strom:** 60 × ca. 60 mA ≈ **3,6 A** bei 5 V (Volllast) → eigenes Netzteil/Step-Down **≥ 5 A**, Sicherung und gemeinsame Masse.
 - LEDs brauchen eine **eigene, abgesicherte Versorgung** — sie dürfen die Logik nicht abschalten.
 
 ### 3.6 Endschalter & Homing
@@ -364,14 +399,48 @@ Die Firmware-Konfiguration ist die **Übersetzungsstelle** zwischen Schaltplan u
 - Versorgung: Logik 5 V, Motoren je nach Treiber (12/24 V), gemeinsame Masse, Not-Aus.
 - LED: Datenpegel, Anzahl, Farbordnung, Versorgung, Sicherung.
 
-### 3.8 Was wir für S2 festlegen müssen
+### 3.8 Was für S2 bereits festliegt — und was noch offen ist
 
-1. Board (V2.1 vs. MAX) und damit Flash-Größe und Pinout.
-2. Treibertyp und Strom (stepstick vs. TMC2209-UART).
-3. SD-Karte: Größe, SPI-Pins, Montage.
-4. LED-Streifen: Typ, Anzahl, Spannung, Datenpin.
-5. Endschalter-Typ und Homing-Verfahren.
-6. Not-Aus-Beschaltung.
+**Festgelegt:**
+
+1. **Board:** MKS-DLC32 V2.1 (4 MB), I2SO, integrierter microSD-Slot.
+2. **Treiber:** TMC2209 Standalone, Microstepping per Jumper, kein UART.
+3. **SD-Pins:** `gpio.12/13/14/15`, `NO_PIN` Card-Detect, 8 MHz, FAT32.
+4. **LEDs:** SEZO WS2812B ECO, 60 LEDs, 5 V, GRB, `gpio.18`.
+5. **Potis:** `gpio.32` (Helligkeit) / `gpio.33` (Feedrate-Override), ADC-Erweiterung implementiert.
+
+**Noch offen:**
+
+1. **Homing-Verfahren** (Sensor/Endschalter vs. Crash) und damit Endschalter-Typ/-Beschaltung.
+2. **Not-Aus** (Beschaltung, Ort, Wirkung).
+3. **TMC2209-Strom** (Vref/Sense) und Microstepping-Stufe.
+4. **SD-Kartengröße** und FAT32-Bestätigung.
+5. **Poti-Beschaltung** (Pull-Ups/Treiberstufe auf `gpio.32`/`gpio.33` prüfen).
+
+### 3.9 Firmware-Build & Testkonfiguration
+
+**Arbeitskopie:** `src/firmware/` (DW-FW-021). Gebaut wird mit der PlatformIO-Umgebung **`sandtable`**; PlatformIO liegt nicht im PATH:
+
+```powershell
+& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -e sandtable
+```
+
+**Stand:** Der Build läuft sauber durch (`SUCCESS`, ca. 3 min). RAM ca. 24 %, Flash ca. 86 % (4-MB-Board mit `min_littlefs.csv`). Ergebnis: `src/firmware/.pio/build/sandtable/firmware.bin`.
+
+**Zwei Konfigurationen:**
+
+| Datei | Zweck | Potis |
+|---|---|---|
+| `hardware/fluidnc/config.yaml` | produktiver MKS-DLC32 V2.1 (I2SO, SD-Slot) | `NO_PIN` (bis Hardware-Prüfung) |
+| `hardware/fluidnc/config_dev_esp32.yaml` | Testaufbau Einzel-ESP32 (Timed-Engine, direkte GPIOs, kein SD) | `gpio.32`/`gpio.33` aktiv |
+
+**Auf den Test-ESP32 bringen:**
+
+1. Firmware flashen: `pio run -e sandtable -t upload` (Port ggf. mit `--upload-port COMx`).
+2. `config_dev_esp32.yaml` als `config.yaml` in den LittleFS legen, z. B. Datei nach `src/firmware/FluidNC/data/config.yaml` kopieren und `pio run -e sandtable -t uploadfs` ausführen — oder die Datei über die WebUI hochladen.
+3. Serielle Konsole: 115200 Baud (`pio device monitor -e sandtable`).
+
+> Beim `uploadfs` wird der komplette `FluidNC/data`-Ordner geschrieben; die dort liegende Referenz-`config.yaml` wird dabei überschrieben. Für den Testaufbau ist das gewollt, für den produktiven Tisch stattdessen `hardware/fluidnc/config.yaml` verwenden.
 
 ---
 
@@ -530,7 +599,7 @@ Weil Riemenscheiben-Durchmesser, Riemendehnung und Fertigungstoleranzen eingehen
 - **Verfahrwege** mechanisch so begrenzen, dass ein Softwarefehler keinen Schaden anrichtet.
 - **Homing nach jedem Stromausfall** erzwingen.
 - **LEDs** mit eigener Versorgung und Sicherung; sie dürfen die Bewegungssteuerung nicht abschalten.
-- **4 MB Flash** sind das Minimum; bei eigener Hardware lieber 8 MB (S3) nehmen.
+- **4 MB Flash** sind das Minimum; unser V2.1 liegt genau dort — Flash-Budget bei Updates im Auge behalten.
 - **mDNS sparsam** einsetzen (≤ 10 Anfragen/s), sonst Heap-Kollaps.
 - **Status-Polling** bei Heap-Druck sofort zurückfahren.
 
@@ -551,18 +620,27 @@ Weil Riemenscheiben-Durchmesser, Riemendehnung und Fertigungstoleranzen eingehen
 | 7 | **Firmware = FluidNC-Fork** | erprobte Motion-Basis, OTA, WLAN-Portal |
 | 8 | **Kein WebSocket** | im Sandtable-Build deaktiviert; HTTP reicht |
 
-### 7.2 Offen (Team-Entscheidungen)
+### 7.2 Festgelegt (Hardware)
+
+| # | Thema | Entscheidung |
+|---|---|---|
+| 1 | **Board** | **MKS-DLC32 V2.1** (ESP32, 4 MB, I2SO, integrierter microSD-Slot) |
+| 2 | **LED-Streifen** | **SEZO WS2812B ECO (WS2812E)**, 1 m, 60 LEDs, 5 V, GRB, `gpio.18` |
+| 3 | **Motortreiber** | **TMC2209 Standalone** (Microstepping per Jumper, kein UART) |
+| 4 | **SD-Karte** | **Integrierter microSD-Slot**, SPI `gpio.12/13/14/15`, FAT32 |
+| 5 | **Client** | **Ausschließlich eigene Web-App** |
+| 6 | **Potis** | Poti 1 = **LED-Helligkeit**, Poti 2 = **Feedrate-Override** |
+
+### 7.3 Offen (Team-Entscheidungen)
 
 | # | Thema | Optionen |
 |---|---|---|
-| 1 | **Board** | MKS-DLC32 V2.1 (4 MB, Standard-Referenz) vs. MKS DLC32 MAX S3 (8 MB) |
-| 2 | **LED-Streifen** | WS2812B / SK6812 RGBW / WS2815; Anzahl; 5 V vs. 12 V |
-| 3 | **Homing** | Sensor/Endschalter vs. Crash gegen Anschlag |
-| 4 | **Motortreiber** | stepstick (Referenz) vs. TMC2209 mit UART (Konflikt mit `gpio.18` beachten) |
-| 5 | **SD-Karte** | Größe, Marke, Montage/Zugänglichkeit |
-| 6 | **Not-Aus** | Beschaltung, Ort, Wirkung |
-| 7 | **Client** | Web-App, native App, Home Assistant, Skript |
-| 8 | **Passwort** | `$Sand/Password` setzen oder offen lassen |
+| 1 | **Homing** | Sensor/Endschalter vs. Crash gegen Anschlag |
+| 2 | **Not-Aus** | Beschaltung, Ort, Wirkung |
+| 3 | **API-Passwort** | `$Sand/Password` setzen oder offen lassen |
+| 4 | **Lizenz / GPLv3** | Nur Konzepte vs. GPL-3.0 akzeptieren vs. kommerzielle Lizenz prüfen |
+| 5 | **SD-Kartengröße** | 8/16/32 GB, FAT32 bestätigen |
+| 6 | **Poti-ADC** | C++-Erweiterung umgesetzt (`AnalogControls`, `analog_controls:`); Build erfolgreich, Test auf Einzel-ESP32 ausstehend |
 
 ---
 
@@ -653,25 +731,25 @@ Diese Tabellen werden zum verbindlichen Datenblatt für `hardware/schematics/` u
 
 | Feld | Wert | Anmerkung |
 |---|---|---|
-| Board-Typ (FluidNC `board`) | | `MKS-DLC32 V2.1` oder `MKS DLC32 MAX V1.0` |
-| MCU | | ESP32 / ESP32-S3 |
-| Flash-Größe | | **min. 4 MB**, empfohlen 8 MB |
-| PSRAM | | nein |
-| USB-Serial-Chip | | CH340 / CP210x |
-| Firmware-Build-Env | | `sandtable` / `sandtable_s3` |
-| Firmware-Version | | |
+| Board-Typ (FluidNC `board`) | **MKS-DLC32 V2.1** | I2SO, integrierter microSD-Slot |
+| MCU | **ESP32 (WROOM)** | |
+| Flash-Größe | **4 MB** | Minimum; Image ~80 % voll |
+| PSRAM | **nein** | |
+| USB-Serial-Chip | **CH340** (beim ersten Anschluss prüfen) | |
+| Firmware-Build-Env | **`sandtable`** | |
+| Firmware-Version | **v3.9.5, Branch `thr-kinematics`** | noch zu bestätigen |
 | Logikpegel | 3,3 V | |
 | Stromversorgung Logik | | V / A |
 | Stromversorgung Motoren | | V / A |
-| Not-Aus | | Wo greift er ein? |
+| Not-Aus | **offen** | Wo greift er ein? |
 | Gemeinsame Masse | | ja / nein |
 
 ### B.2 Motoren & Treiber
 
 | Achse | Funktion | Treibertyp | STEP-Pin | DIR-Pin | ENABLE-Pin | Invertiert? | Max. Strom | Microstepping |
 |---|---|---|---|---|---|---|---|---|
-| X | Rotation (theta) | | | | | | | |
-| Y | Radial (rho) | | | | | | | |
+| X | Rotation (theta) | TMC2209 Standalone | `i2so.1` | `i2so.2` | `i2so.0` (shared) | nein | offen | Jumper |
+| Y | Radial (rho) | TMC2209 Standalone | `i2so.5` | `i2so.6:low` | `i2so.0` (shared) | ja (DIR) | offen | Jumper |
 
 ### B.3 SD-Karte (SPI)
 
@@ -683,39 +761,40 @@ Diese Tabellen werden zum verbindlichen Datenblatt für `hardware/schematics/` u
 | CS | `gpio.15` | `gpio.21` | |
 | Card-Detect | `NO_PIN` | `NO_PIN` | **nicht** anschließen |
 | Frequenz | 8 MHz | 8 MHz | |
-| Kartengröße / Typ | | | FAT32 |
+| Kartengröße / Typ | **offen** | – | **FAT32** bestätigen |
 
 ### B.4 Endschalter & Sensoren
 
 | Achse | Funktion | Pin | Schaltertyp (NO/NC) | Aktiver Pegel | Pull-Up/Down | Montageort | Kabelbruch → ausgelöst? |
 |---|---|---|---|---|---|---|---|
-| X | Limit negativ | | | | | | |
-| X | Limit positiv | | | | | | |
-| Y | Limit negativ | | | | | | |
-| Y | Limit positiv | | | | | | |
-| – | Not-Aus / E-Stop | | | | | | |
+| X | Limit negativ | `gpio.36:low` | offen | `:low` | boardseitig prüfen | offen | offen |
+| X | Limit positiv | `NO_PIN` | – | – | – | – | – |
+| Y | Limit negativ | `gpio.35:low` | offen | `:low` | boardseitig prüfen | offen | offen |
+| Y | Limit positiv | `NO_PIN` | – | – | – | – | – |
+| – | Not-Aus / E-Stop | **offen** | | | | | |
 
 ### B.5 LEDs (am selben ESP32)
 
 | Feld | Wert | Anmerkung |
 |---|---|---|
-| LED-Typ | | WS2812B / SK6812 RGBW / WS2815 |
-| Anzahl LEDs | | 1–300 (`$LED/Count`) |
-| Farbordnung | | RGB / GRB / RGBW |
-| Datenpin | | DLC32 V2.1: `gpio.18`; MAX: `gpio.2` |
+| LED-Typ | **SEZO WS2812B ECO (WS2812E)** | 3 Byte pro Pixel |
+| Anzahl LEDs | **60** | 1 m; `$LED/Count` erlaubt 1–300 |
+| Farbordnung | **GRB** | |
+| Datenpin | **`gpio.18`** | DLC32 V2.1; MAX: `gpio.2` |
 | Controller | **ein ESP32** | kein WLED, kein zweiter Controller |
-| Versorgungsspannung | | 5 V / 12 V |
-| Pegelwandler nötig? | | 3,3 V → 5 V |
-| Max. Stromaufnahme | | A |
-| Sicherung | | A |
+| Versorgungsspannung | **5 V** | |
+| Pegelwandler nötig? | **prüfen** | 3,3 V → 5 V; 330–470 Ω in Reihe, 1000 µF |
+| Max. Stromaufnahme | **ca. 3,6 A** | 60 LEDs × ca. 60 mA (Volllast) |
+| Sicherung | **offen** | z. B. 5 A |
 
 ### B.6 Weitere Signale
 
 | Signal | Pin | Funktion | Anmerkung |
 |---|---|---|---|
-| Bedientaster 0 | | z. B. `G90` (Absolutmodus) | |
-| I2SO BCK / DATA / WS | | nur DLC32 V2.1 | |
-| UART TX / RX (TMC2209) | | nur wenn `gpio.18` frei bleibt | Konflikt mit LED! |
+| Bedientaster 0 | `NO_PIN` | kein Taster vorgesehen | `gpio.33` ist Poti 2 |
+| I2SO BCK / DATA / WS | `gpio.16` / `gpio.21` / `gpio.17` | STEP/DIR/Enable | Pflicht auf V2.1 |
+| UART TX / RX (TMC2209) | **entfällt** | kein UART im Standalone-Betrieb | `gpio.18` ist LED-Datenpin |
+| Poti 1 / Poti 2 | `gpio.32` / `gpio.33` | LED-Helligkeit / Feedrate-Override | ADC-Erweiterung implementiert |
 
 ### B.7 Abgleich Schaltplan ↔ `config.yaml`
 
@@ -725,6 +804,7 @@ Diese Tabellen werden zum verbindlichen Datenblatt für `hardware/schematics/` u
 - [ ] Endschalter-Logik (NO/NC) ist in beiden Dokumenten gleich beschrieben.
 - [ ] SD-Card-Detect ist `NO_PIN`.
 - [ ] LED-Datenpin ist ein echtes GPIO (kein I2SO-Pin, kein geteiltes Endschalter-Netz).
+- [ ] Poti-Pins `gpio.32`/`gpio.33` sind frei von störenden Pull-Ups und als ADC1 nutzbar.
 - [ ] Not-Aus ist geprüft und funktioniert unabhängig von der Software.
 - [ ] Pinout ist mit Datum und Verantwortlichem versioniert.
 
@@ -738,8 +818,9 @@ Diese Tabellen werden zum verbindlichen Datenblatt für `hardware/schematics/` u
 | `docs/SPEZIFIKATION_TODO.md` | Ausfüllbare Abstimmungs- und Aufgabenliste |
 | `docs/SOURCES.md` | Zentrales Quellenverzeichnis (Belegpflicht) |
 | `docs/PLAN.md` | Architektur- und Planungsentscheidungen (noch anzulegen) |
-| `hardware/schematics/` | Schaltpläne, Pinout, Endschalter, LEDs |
-| `hardware/fluidnc/config.yaml` | FluidNC-Konfiguration unseres Tisches (noch anzulegen) |
+| `hardware/README.md` | Verbindliche Hardware-Übersicht (Board, Pinbelegung, LEDs, SD, Potis, offene Punkte) |
+| `hardware/schematics/` | Schaltpläne (folgen) |
+| `hardware/fluidnc/config.yaml` | FluidNC-Konfiguration unseres Tisches |
 | `src/` | Unser eigener Quellcode (noch leer) |
 | `original-source/dune-weaver/` | Host-Referenz (nur lesen) |
 | `original-source/dune-weaver-firmware/` | Single-ESP32-Firmware-Referenz (nur lesen) |
