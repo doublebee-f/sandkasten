@@ -15,6 +15,11 @@
 #
 # Hardware-Doku: hardware/README.md
 # ADC-Erweiterung: src/firmware/FluidNC/src/Machine/AnalogControls.cpp
+#
+# WICHTIG — KEINE Inline-Kommentare hinter Werten!
+#   Der FluidNC-Tokenizer entfernt kein "# ..." am Zeilenende; der Kommentar
+#   wird als Teil des Wertes gelesen ("0   # ..." -> Parse-Fehler). Kommentare
+#   deshalb immer in eine eigene Zeile schreiben.
 # =============================================================================
 
 board: ESP32 DevKit
@@ -27,7 +32,8 @@ hostname: sandtable-dev
 # -----------------------------------------------------------------------------
 stepping:
   engine: Timed
-  idle_ms: 0                     # Motoren bleiben bestromt
+  # Motoren bleiben bestromt
+  idle_ms: 0
   pulse_us: 4
   dir_delay_us: 1
   disable_delay_us: 0
@@ -38,22 +44,28 @@ stepping:
 # -----------------------------------------------------------------------------
 kinematics:
   ThetaRho:
-    theta_mm_per_rev: 50         # TODO MECHANIK: Platzhalter
-    rho_mm: 20                   # TODO MECHANIK: Platzhalter
-    gear_ratio: 6.25             # TODO MECHANIK: Platzhalter
+    # TODO MECHANIK: Platzhalter
+    theta_mm_per_rev: 50
+    # TODO MECHANIK: Platzhalter
+    rho_mm: 20
+    # TODO MECHANIK: Platzhalter
+    gear_ratio: 6.25
     invert_coupling: false
-    default_feed_mm_per_min: 100 # TODO MECHANIK: Platzhalter
+    # TODO MECHANIK: Platzhalter
+    default_feed_mm_per_min: 100
 
 # -----------------------------------------------------------------------------
 # Achsen: X = theta, Y = rho (direkte GPIOs fuer den Testaufbau)
 # -----------------------------------------------------------------------------
 axes:
-  shared_stepper_disable_pin: gpio.13   # TMC2209-EN, active-low (ohne ":low")
+  # TMC2209-EN, active-low (ohne ":low")
+  shared_stepper_disable_pin: gpio.13
   shared_stepper_reset_pin: NO_PIN
   homing_runs: 1
 
   x:
-    steps_per_mm: 200            # TODO MECHANIK: Platzhalter
+    # TODO MECHANIK: Platzhalter
+    steps_per_mm: 200
     max_rate_mm_per_min: 500
     acceleration_mm_per_sec2: 40
     max_travel_mm: 7
@@ -67,14 +79,17 @@ axes:
       stepstick:
         step_pin: gpio.25
         direction_pin: gpio.26
-        disable_pin: NO_PIN      # Nutzung ueber shared_stepper_disable_pin
-        ms1_pin: NO_PIN          # TMC2209 Standalone
+        # Nutzung ueber shared_stepper_disable_pin
+        disable_pin: NO_PIN
+        # TMC2209 Standalone
+        ms1_pin: NO_PIN
         ms2_pin: NO_PIN
         ms3_pin: NO_PIN
         reset_pin: NO_PIN
 
   y:
-    steps_per_mm: 270            # TODO MECHANIK: Platzhalter
+    # TODO MECHANIK: Platzhalter
+    steps_per_mm: 270
     max_rate_mm_per_min: 500
     acceleration_mm_per_sec2: 40
     max_travel_mm: 1.1
@@ -200,13 +215,16 @@ analog_controls:
   brightness_pin: gpio.32
   brightness_min_mv: 0
   brightness_max_mv: 3100
-  brightness_invert: false       # true, wenn der Poti verkehrt herum wirkt
+  # true, wenn der Poti verkehrt herum wirkt
+  brightness_invert: false
   feed_pin: gpio.33
   feed_min_mv: 0
   feed_max_mv: 3100
   feed_invert: false
-  feed_min_percent: 10           # == FeedOverride::Min
-  feed_max_percent: 200          # == FeedOverride::Max
+  # == FeedOverride::Min
+  feed_min_percent: 10
+  # == FeedOverride::Max
+  feed_max_percent: 200
   poll_ms: 50
   samples: 8
   deadband_percent: 1

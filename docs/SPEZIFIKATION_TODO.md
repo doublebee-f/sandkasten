@@ -147,7 +147,7 @@ Davon sind `gpio.32`/`gpio.33` für die Potis reserviert, `gpio.22` ist der Prob
 
 ### Offene Punkte aus dem Abgleich
 
-- [x] **Poti-Funktion:** Poti 1 = **LED-Helligkeit**, Poti 2 = **Feedrate-Override** (festgelegt). Firmware-ADC-Erweiterung ist implementiert (`AnalogControls`), Test auf Einzel-ESP32 steht noch aus.
+- [x] **Poti-Funktion:** Poti 1 = **LED-Helligkeit**, Poti 2 = **Feedrate-Override** (festgelegt). Firmware-ADC-Erweiterung ist implementiert (`AnalogControls`) und auf dem Test-ESP32 geflasht; die Potis selbst sind noch nicht verdrahtet.
 - [ ] **Poti-Pins prüfen:** `gpio.32` (TTL-Treiberstufe) und `gpio.33` (Makro-Pull-Up) auf störende Pull-Ups/Beschaltung prüfen.
 - [ ] **Homing-Verfahren** festlegen (Sensor/Endschalter vs. Crash) — davon hängen Endschalter-Pins und -Typ ab.
 - [ ] **TMC2209-MS1/MS2:** Microstepping per Jumper festlegen (Standalone) — Werte notieren.

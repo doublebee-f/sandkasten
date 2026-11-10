@@ -106,8 +106,8 @@ Davon sind `gpio.32`/`gpio.33` für die Potis reserviert, `gpio.22` ist der Prob
 
 | Poti | Funktion | Vorgesehener Pin | Status |
 |---|---|---|---|
-| Poti 1 | **LED-Helligkeit** | `gpio.32` (ADC1) | ADC-Code implementiert; Aktivierung im Dev-Test, Hardware-Test ausstehend |
-| Poti 2 | **Feedrate-Override** | `gpio.33` (ADC1) | ADC-Code implementiert; Aktivierung im Dev-Test, Hardware-Test ausstehend |
+| Poti 1 | **LED-Helligkeit** | `gpio.32` (ADC1) | ADC-Code implementiert, auf Test-ESP32 geflasht; Poti noch nicht verdrahtet (Eingang offen) |
+| Poti 2 | **Feedrate-Override** | `gpio.33` (ADC1) | ADC-Code implementiert, auf Test-ESP32 geflasht; Poti noch nicht verdrahtet (Eingang offen) |
 
 **Warum diese Pins?**
 

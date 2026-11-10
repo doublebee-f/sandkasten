@@ -425,7 +425,7 @@ Die Firmware-Konfiguration ist die **Übersetzungsstelle** zwischen Schaltplan u
 & "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -e sandtable
 ```
 
-**Stand:** Der Build läuft sauber durch (`SUCCESS`, ca. 3 min). RAM ca. 24 %, Flash ca. 86 % (4-MB-Board mit `min_littlefs.csv`). Ergebnis: `src/firmware/.pio/build/sandtable/firmware.bin`.
+**Stand:** Der Build läuft sauber durch (`SUCCESS`, ca. 3 min). RAM ca. 24 %, Flash ca. 86 % (4-MB-Board mit `min_littlefs.csv`). Ergebnis: `src/firmware/.pio/build/sandtable/firmware.bin`. Auf dem Test-ESP32 (COM3) geflasht: Config lädt fehlerfrei, `/sand_status` antwortet, beide Potis werden initialisiert. Die ADC-Eingänge sind aktuell offen (keine Potis verdrahtet) und liefern deshalb streuende Werte.
 
 **Zwei Konfigurationen:**
 
@@ -441,6 +441,8 @@ Die Firmware-Konfiguration ist die **Übersetzungsstelle** zwischen Schaltplan u
 3. Serielle Konsole: 115200 Baud (`pio device monitor -e sandtable`).
 
 > Beim `uploadfs` wird der komplette `FluidNC/data`-Ordner geschrieben; die dort liegende Referenz-`config.yaml` wird dabei überschrieben. Für den Testaufbau ist das gewollt, für den produktiven Tisch stattdessen `hardware/fluidnc/config.yaml` verwenden.
+
+**Wichtig — keine Inline-Kommentare hinter Werten:** Der FluidNC-Tokenizer entfernt kein `# ...` am Zeilenende. `idle_ms: 0   # Text` wird als Wert `"0   # Text"` gelesen und führt zu `Configuration parse error: Expected an integer value`. Kommentare immer in eine eigene Zeile schreiben. Beide Configs sind entsprechend bereinigt.
 
 ---
 
@@ -640,7 +642,7 @@ Weil Riemenscheiben-Durchmesser, Riemendehnung und Fertigungstoleranzen eingehen
 | 3 | **API-Passwort** | `$Sand/Password` setzen oder offen lassen |
 | 4 | **Lizenz / GPLv3** | Nur Konzepte vs. GPL-3.0 akzeptieren vs. kommerzielle Lizenz prüfen |
 | 5 | **SD-Kartengröße** | 8/16/32 GB, FAT32 bestätigen |
-| 6 | **Poti-ADC** | C++-Erweiterung umgesetzt (`AnalogControls`, `analog_controls:`); Build erfolgreich, Test auf Einzel-ESP32 ausstehend |
+| 6 | **Poti-ADC** | C++-Erweiterung umgesetzt (`AnalogControls`, `analog_controls:`); Build + Flash auf Test-ESP32 ok, Potis noch nicht verdrahtet |
 
 ---
 
