@@ -137,6 +137,11 @@ public:
     // Effective values for status reporting (live override or persisted).
     const char*  liveEffect() { return _live_effect.empty() ? nullptr : _live_effect.c_str(); }
     int          liveBrightness() { return _live_bright.empty() ? -1 : atoi(_live_bright.c_str()); }
+    // Tatsaechlich angezeigte Helligkeit (0..255): Poti > Live-Vorgabe >
+    // $LED/Brightness. Wird von /sand_status gemeldet, damit die Web-App den
+    // real wirksamen Wert anzeigen kann.
+    // Original: original-source/dune-weaver-firmware/FluidNC/src/Leds.h
+    int          effectiveBrightness();
     bool         rgbw() const { return _order.rgbw(); }  // 4-byte strip (color_order has a W)
 
     // Channel interface; receives status reports, produces no input

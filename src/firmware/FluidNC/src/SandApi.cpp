@@ -388,7 +388,7 @@ std::string SandApi::statusJson() {
             if (const char* le = leds->liveEffect()) {
                 d.led_effect = le;
             }
-            int lb = leds->liveBrightness();
+            int lb = leds->effectiveBrightness();
             if (lb >= 0) {
                 d.led_brightness = lb;
             }

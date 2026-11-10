@@ -242,6 +242,7 @@ App sendet `$Sand/Run=/patterns/x.thr` → Firmware öffnet die Datei auf der SD
 - **`progress`** = ausgeführte Bewegung (nicht gelesene Dateiposition); `-1` während eines Clear-Musters.
 - **`playlist.next`** ist die verlässliche „als Nächstes“-Anzeige — bei Shuffle stimmt die Dateireihenfolge nicht.
 - **`led.active`** = was der Streifen wirklich zeigt; `led.effect` ist nur der Wunsch.
+- **`led.brightness`** = die **tatsächlich wirksame** Helligkeit (0..255): Poti-Vorgabe (`AnalogControls`) vor Live-Vorgabe vor `$LED/Brightness`. Die Web-App kann den Wert direkt anzeigen.
 - **`mcu`** entscheidet, welches OTA-Image hochgeladen werden darf (`esp32` vs. `esp32s3`).
 
 ### 2.4 Polling-Regeln

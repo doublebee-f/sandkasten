@@ -1394,6 +1394,16 @@ const char* Leds::overrideSource() {
     return _hook.cat() == LedHook::CatRun ? "run" : "idle";
 }
 
+// Eigene Erweiterung (Sandtisch): dieselbe Prioritaetsreihenfolge wie in
+// render(), damit /sand_status exakt die wirksame Helligkeit meldet.
+// Original: original-source/dune-weaver-firmware/FluidNC/src/Leds.cpp
+int Leds::effectiveBrightness() {
+    if (_pot_bright >= 0) {
+        return _pot_bright > 255 ? 255 : _pot_bright;
+    }
+    return _live_bright.empty() ? static_cast<int>(_brightness->get()) : atoi(_live_bright.c_str());
+}
+
 void Leds::render() {
     // Skip the frame if the previous transmission is still in flight;
     // the pixel buffer must not change while the translator reads it.
@@ -1419,13 +1429,10 @@ void Leds::render() {
     int effect   = effectiveEffect();
     _cur_palette = _live_palette.empty() ? (_palette ? _palette->get() : 0) : enumId(ledPalettes, _live_palette, 0);
 
-    uint8_t brightness = _live_bright.empty() ? static_cast<uint8_t>(_brightness->get()) : static_cast<uint8_t>(atoi(_live_bright.c_str()));
     // Poti-Override (AnalogControls) hat Vorrang vor $LED/Brightness und der
     // Live-Vorgabe. Der Wert wird nur im RAM gehalten (kein NVS-Schreiben).
     // Original: original-source/dune-weaver-firmware/FluidNC/src/Leds.cpp
-    if (_pot_bright >= 0) {
-        brightness = static_cast<uint8_t>(_pot_bright > 255 ? 255 : _pot_bright);
-    }
+    uint8_t brightness = static_cast<uint8_t>(effectiveBrightness());
 
     uint8_t speed      = _live_speed.empty() ? static_cast<uint8_t>(_speed->get()) : static_cast<uint8_t>(atoi(_live_speed.c_str()));
     _cur_ix            = _live_intensity.empty() ? static_cast<uint8_t>(_intensity->get()) : static_cast<uint8_t>(atoi(_live_intensity.c_str()));
