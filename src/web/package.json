@@ -1,0 +1,33 @@
+{
+  "name": "sandtable-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Web-App fuer den DIY-Sandtisch (Muster erzeugen, auf die SD-Karte laden, Tisch steuern)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "bessel": "^1.0.2",
+    "curve-matcher": "^1.1.1",
+    "d3-delaunay": "^6.0.6",
+    "marching-squares": "^1.0.0",
+    "poisson-disk-sampling": "^2.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "seedrandom": "^3.0.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/seedrandom": "^3.0.8",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^3.2.7"
+  }
+}

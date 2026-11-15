@@ -1,16 +1,16 @@
 # =============================================================================
 # FluidNC-Konfiguration — DIY Kinetischer Sandtisch
 # =============================================================================
-# Stand:     Hardware-Festlegung (siehe docs/SPEZIFIKATION_TODO.md, Abschnitt 5)
+# Stand:     Hardware-Festlegung (siehe docs/PROJEKT.md, Teil B, Abschnitt 5)
 # Board:     MKS-DLC32 V2.1 (ESP32-WROOM, 4 MB Flash)
 #            STEP/DIR über I2SO-Schieberegister (74HC595), nicht über direkte GPIOs
 #
 # Quelle (Struktur & Schlüssel), Repository: dune-weaver-firmware
 #   original-source/dune-weaver-firmware/config_dwg_thetarho.yaml      (V2.1)
 #   original-source/dune-weaver-firmware/config_dlc32max_thetarho.yaml (MAX, Vergleich)
-#   (siehe docs/SOURCES.md, DW-FW-012 und DW-FW-013)
+#   (siehe docs/PROJEKT.md, Teil C, DW-FW-012 und DW-FW-013)
 # Hardware-Doku: hardware/README.md
-# Prüfung:       docs/SPEZIFIKATION_TODO.md, Abschnitt 2.0–2.7
+# Prüfung:       docs/PROJEKT.md, Teil B, Abschnitt 2.0–2.7
 #
 # -----------------------------------------------------------------------------
 # WICHTIG — dieser Stand ist noch NICHT flash-fertig:

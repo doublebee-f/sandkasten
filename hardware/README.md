@@ -1,7 +1,7 @@
 # Hardware — DIY Kinetischer Sandtisch
 
 **Zweck:** Verbindliche Hardware-Übersicht für Mechanik, Elektronik und Firmware.
-**Stand:** 2026-11-10 · Hardware-Festlegung (Entscheidungsprotokoll: [`docs/SPEZIFIKATION_TODO.md`](../docs/SPEZIFIKATION_TODO.md), Abschnitt 5)
+**Stand:** 2026-11-10 · Hardware-Festlegung (Entscheidungsprotokoll: [`docs/PROJEKT.md`](../docs/PROJEKT.md), Teil B, Abschnitt 5)
 **Firmware-Konfiguration:** [`hardware/fluidnc/config.yaml`](./fluidnc/config.yaml)
 **Schaltpläne:** `hardware/schematics/` (folgen; diese Datei ersetzt den früheren Pinout-Entwurf)
 
@@ -167,9 +167,7 @@ Davon sind `gpio.32`/`gpio.33` für die Potis reserviert, `gpio.22` ist der Prob
 ## 9. Verweise
 
 - [`hardware/fluidnc/config.yaml`](./fluidnc/config.yaml) — verbindliche FluidNC-Konfiguration (Pins, Pegel, Achsen, LEDs).
-- [`docs/SPEZIFIKATION_TODO.md`](../docs/SPEZIFIKATION_TODO.md) — Checklisten, offene Werte und Entscheidungsprotokoll.
-- [`docs/SYSTEM_ARCHITEKTUR.md`](../docs/SYSTEM_ARCHITEKTUR.md) — Systemüberblick, Schnittstellen, Pin-Referenz.
-- [`docs/SOURCES.md`](../docs/SOURCES.md) — Quellenbelege (`DW-FW-012` = V2.1-Referenz, `DW-FW-013` = MAX-Referenz).
+- [`docs/PROJEKT.md`](../docs/PROJEKT.md) — zentrales Handbuch: **Teil A** Systemarchitektur/Schnittstellen/Pin-Referenz, **Teil B** Checklisten/offene Werte/Entscheidungsprotokoll, **Teil C** Quellenbelege (`DW-FW-012` = V2.1-Referenz, `DW-FW-013` = MAX-Referenz).
 - `hardware/schematics/` — eigentliche Schaltpläne (folgen).
 
-> **Belegpflicht:** Die hier dokumentierten Pin-Werte und Board-Eigenschaften sind aus der MKS-DLC32-V2.1-Referenz abgeleitet (`original-source/dune-weaver-firmware/config_dwg_thetarho.yaml`). Sobald eigener Code oder eigene Schaltpläne entstehen, gilt zusätzlich `AGENTS.md` Abschnitt 3 (Quellenkommentar + Eintrag in `docs/SOURCES.md`).
+> **Belegpflicht:** Die hier dokumentierten Pin-Werte und Board-Eigenschaften sind aus der MKS-DLC32-V2.1-Referenz abgeleitet (`original-source/dune-weaver-firmware/config_dwg_thetarho.yaml`). Sobald eigener Code oder eigene Schaltpläne entstehen, gilt zusätzlich `AGENTS.md` Abschnitt 3 (Quellenkommentar + Eintrag in Teil C von `docs/PROJEKT.md`).
