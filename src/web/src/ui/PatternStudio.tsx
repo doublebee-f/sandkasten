@@ -14,8 +14,18 @@
 // Firmware-API der M1-App.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
+import { cartesianToPolarPoints } from '../pattern/thrPreview'
+import {
+  invalidatePattern,
+  previewImagePath,
+  setPatternPoints,
+  setPreviewImage,
+  thumbnailKey,
+} from '../pattern/thumbnails'
 import {
   buildThrExport,
   buildToolpath,
@@ -37,6 +47,8 @@ import type {
 } from '../pattern/studio/types'
 import { StudioPreview } from './StudioPreview'
 import type { LayerTransformPatch } from './StudioPreview'
+import { createPreviewImage } from './previewImage'
+import { useDragReorder } from './useDragReorder'
 
 interface PatternStudioProps {
   client: TableClient
@@ -189,26 +201,38 @@ function ControlField({
   )
 }
 
-/** Eine Zeile der Layerliste. */
+/** Eine Zeile der Layerliste (Reihenfolge per Ziehen am Griff). */
 function LayerRow({
   layer,
+  index,
   active,
-  first,
-  last,
+  dragging,
+  style,
   onSelect,
   onToggle,
-  onMove,
+  onCopy,
+  onDelete,
+  onDragStart,
 }: {
   layer: StudioLayer
+  index: number
   active: boolean
-  first: boolean
-  last: boolean
+  dragging: boolean
+  style: CSSProperties
   onSelect: () => void
   onToggle: () => void
-  onMove: (delta: number) => void
+  onCopy: () => void
+  onDelete: () => void
+  onDragStart: (event: React.PointerEvent<HTMLElement>) => void
 }) {
   return (
-    <li className={`studio-layer${active ? ' is-active' : ''}${layer.visible ? '' : ' is-hidden-layer'}`}>
+    <li
+      data-drag-row
+      style={style}
+      className={`studio-layer${active ? ' is-active' : ''}${layer.visible ? '' : ' is-hidden-layer'}${
+        dragging ? ' studio-layer--drag' : ''
+      }`}
+    >
       <button
         type="button"
         className="icon-button studio-layer__eye"
@@ -219,28 +243,39 @@ function LayerRow({
         {layer.visible ? '◉' : '○'}
       </button>
       <button type="button" className="studio-layer__select" onClick={onSelect}>
-        <strong>{layer.name}</strong>
-        <small>{shapeModels[layer.type].label}</small>
+        <strong>{shapeModels[layer.type].label}</strong>
+        <small>Ebene {index + 1}</small>
       </button>
+      {active && (
+        <>
+          <button
+            type="button"
+            className="icon-button studio-layer__action"
+            title="Layer kopieren"
+            aria-label="Layer kopieren"
+            onClick={onCopy}
+          >
+            ⧉
+          </button>
+          <button
+            type="button"
+            className="icon-button icon-button--danger studio-layer__action"
+            title="Layer löschen"
+            aria-label="Layer löschen"
+            onClick={onDelete}
+          >
+            ✕
+          </button>
+        </>
+      )}
       <button
         type="button"
-        className="icon-button"
-        title="Nach oben"
-        aria-label="Layer nach oben"
-        disabled={first}
-        onClick={() => onMove(-1)}
+        className="icon-button studio-layer__grip"
+        title="Ziehen zum Sortieren"
+        aria-label={`${shapeModels[layer.type].label} verschieben`}
+        onPointerDown={onDragStart}
       >
-        ↑
-      </button>
-      <button
-        type="button"
-        className="icon-button"
-        title="Nach unten"
-        aria-label="Layer nach unten"
-        disabled={last}
-        onClick={() => onMove(1)}
-      >
-        ↓
+        ⠿
       </button>
     </li>
   )
@@ -349,6 +384,8 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
   const [clear, setClear] = useState<ClearMode>('none')
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  /** Blatt "Maschine & Export" offen? */
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   // Jede Aenderung sofort sichern - wie im Studio, damit ein Tab-Wechsel oder
   // versehentliches Neuladen die Arbeit nicht verliert.
@@ -428,16 +465,20 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
     })
   }
 
-  function moveLayer(index: number, delta: number) {
+  /** Layer per Ziehen am Griff umsortieren. */
+  const reorderLayers = useCallback((from: number, to: number) => {
     setStudio((current) => {
-      const target = index + delta
-      if (target < 0 || target >= current.layers.length) return current
+      if (from === to || from < 0 || to < 0 || from >= current.layers.length || to >= current.layers.length) {
+        return current
+      }
       const layers = [...current.layers]
-      const [layer] = layers.splice(index, 1)
-      layers.splice(target, 0, layer)
+      const [layer] = layers.splice(from, 1)
+      layers.splice(to, 0, layer)
       return { ...current, layers }
     })
-  }
+  }, [])
+
+  const { listRef, drag, beginDrag, offsetFor } = useDragReorder(studio.layers.length, reorderLayers)
 
   function changeType(type: ShapeType) {
     if (!active) return
@@ -456,27 +497,6 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
     patchLayer(active.id, () => layer)
   }
 
-  function changeTransform(key: 'x' | 'y' | 'width' | 'height' | 'rotation', value: number) {
-    if (!active || !Number.isFinite(value)) return
-    let layer: StudioLayer = { ...active, [key]: value }
-    if ((key === 'width' || key === 'height') && active.maintainAspectRatio) {
-      const ratio = active.aspectRatio || 1
-      if (key === 'width') layer.height = value / ratio
-      else layer.width = value * ratio
-    }
-    if (key === 'width' || key === 'height') layer.aspectRatio = layer.width / layer.height || 1
-    patchLayer(active.id, () => layer)
-  }
-
-  function toggleAspect(maintain: boolean) {
-    if (!active) return
-    patchLayer(active.id, (layer) => ({
-      ...layer,
-      maintainAspectRatio: maintain,
-      aspectRatio: maintain ? layer.width / layer.height || 1 : layer.aspectRatio,
-    }))
-  }
-
   function patchMachine(patch: Partial<MachineSettings>) {
     setStudio((current) => ({ ...current, machine: { ...current.machine, ...patch } }))
   }
@@ -490,13 +510,42 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
     setMessage(null)
     try {
       if (!exported.text) throw new Error('Keine sichtbaren Layer mit Punkten.')
+
       const response = await client.upload(patternPath, exported.text)
+
+      // Gleicher Dateiname, neue Fassung: alte Punkte und altes Vorschaubild
+      // duerfen nicht weiterverwendet werden.
+      invalidatePattern(patternPath)
+      // Punkte sofort merken: das Muster ist damit in der Playlist-Liste zu
+      // sehen, ohne die Datei noch einmal vom Tisch zu holen.
+      setPatternPoints(
+        thumbnailKey(patternPath),
+        cartesianToPolarPoints(toolpath.points, studio.machine.maxRadius),
+      )
+
+      // Vorschaubild neben das Muster auf die SD-Karte legen. Schlaegt nur
+      // dieser Schritt fehl, bleibt das Muster trotzdem gueltig; die Liste
+      // faellt dann auf das lokal gezeichnete Relief zurueck.
+      let previewSaved = false
+      try {
+        const preview = await createPreviewImage({
+          vertices: toolpath.points,
+          maxRadius: studio.machine.maxRadius,
+        })
+        await client.uploadBlob(previewImagePath(patternPath), preview)
+        setPreviewImage(patternPath, preview)
+        previewSaved = true
+      } catch {
+        previewSaved = false
+      }
+
       const statusText = response?.status ? ` (${response.status})` : ''
+      const previewText = previewSaved ? ' · Vorschau auf SD' : ' · ohne Vorschaubild'
       if (thenRun) await client.run(patternPath, clear === 'none' ? undefined : clear)
       setMessage(
         thenRun
-          ? `${patternPath} hochgeladen und gestartet${statusText}`
-          : `${patternPath} hochgeladen${statusText}`,
+          ? `${patternPath} hochgeladen und gestartet${statusText}${previewText}`
+          : `${patternPath} hochgeladen${statusText}${previewText}`,
       )
       onUploaded()
       onChanged()
@@ -520,19 +569,32 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
   const controls: ShapeControl[] = active ? (shapeModels[active.type].controls ?? []) : []
   const selectedModel = active ? shapeModels[active.type] : null
   const fixedMachineGeometry = Boolean(selectedModel?.fixedMachineGeometry)
-  const fixedSize = Boolean(selectedModel?.fixedSize)
 
   return (
     <div className="panel studio">
       <div className="panel-heading">
         <div>
-          <p className="eyebrow">Musterstudio</p>
-          <h2 id="pattern-title" className="panel-title">Layerbasierter Generator</h2>
-          <p className="panel-subtitle">
-            Formen kombinieren, verbinden, am Tischrand beschneiden und als <code>.thr</code> exportieren.
-          </p>
+          <h2 id="pattern-title" className="panel-title">
+            Layerbasierter Generator
+          </h2>
+          <p className="panel-subtitle">Formen kombinieren und als <code>.thr</code> exportieren.</p>
         </div>
-        <span className="chip">{exported.lineCount.toLocaleString('de-DE')} Punkte</span>
+        <div className="studio-heading-actions">
+          <span className="chip">{exported.lineCount.toLocaleString('de-DE')} Punkte</span>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Maschine und Export öffnen"
+            title="Maschine & Export"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M4 7h10M18 7h2M4 17h4M12 17h8" strokeLinecap="round" />
+              <circle cx="16" cy="7" r="2.2" />
+              <circle cx="10" cy="17" r="2.2" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div className="studio-layout">
@@ -547,78 +609,45 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
             onTransform={transformLayer}
           />
           <p className="studio-gesture-hint">
-            Layer antippen, dann ziehen zum Verschieben · Eckgriffe skalieren · Griff oben
-            dreht in 45°-Schritten · Mausrad skaliert
+            Tippen wählt aus · Ziehen verschiebt · Griffe skalieren und drehen
           </p>
-          <dl className="stat-grid studio-stats">
-            <div>
-              <dt>Layer</dt>
-              <dd>{studio.layers.length}</dd>
-            </div>
-            <div>
-              <dt>Umdrehungen</dt>
-              <dd>{exported.revolutions.toFixed(2)}</dd>
-            </div>
-            <div>
-              <dt>max. ρ</dt>
-              <dd>{exported.maxRho.toFixed(3)}</dd>
-            </div>
-            <div>
-              <dt>Datei</dt>
-              <dd>
-                <code>{fileName}</code>
-              </dd>
-            </div>
-          </dl>
         </div>
 
         <div className="studio-side">
           <div className="studio-section-head">
             <h3>Layer</h3>
-            <span>{studio.layers.filter((layer) => layer.visible).length} sichtbar</span>
+            <button
+              type="button"
+              className="icon-button icon-button--add"
+              aria-label="Layer hinzufügen"
+              title="Layer hinzufügen"
+              onClick={addLayer}
+            >
+              +
+            </button>
           </div>
 
-          <ul className="studio-layer-list">
+          <ul className="studio-layer-list" ref={listRef}>
             {studio.layers.map((layer, index) => (
               <LayerRow
                 key={layer.id}
                 layer={layer}
+                index={index}
                 active={layer.id === studio.activeId}
-                first={index === 0}
-                last={index === studio.layers.length - 1}
+                dragging={drag?.index === index}
+                style={{ transform: `translateY(${drag?.index === index ? drag.dy : offsetFor(index)}px)` }}
                 onSelect={() => setStudio((current) => ({ ...current, activeId: layer.id }))}
                 onToggle={() => patchLayer(layer.id, (item) => ({ ...item, visible: !item.visible }))}
-                onMove={(delta) => moveLayer(index, delta)}
+                onCopy={() => duplicateLayer()}
+                onDelete={() => deleteLayer()}
+                onDragStart={(event) => beginDrag(index, event)}
               />
             ))}
             {studio.layers.length === 0 && <li className="studio-layer-list__empty">Noch kein Layer.</li>}
           </ul>
 
-          <div className="button-row studio-layer-actions">
-            <button type="button" className="touch-button" onClick={addLayer}>
-              + Layer
-            </button>
-            <button type="button" className="touch-button" onClick={duplicateLayer} disabled={!active}>
-              Kopieren
-            </button>
-            <button type="button" className="touch-button touch-button--danger" onClick={deleteLayer} disabled={!active}>
-              Löschen
-            </button>
-          </div>
-
           {active && activeIndex >= 0 && (
             <div className="studio-editor">
-              <label className="field">
-                <span>Name</span>
-                <input
-                  type="text"
-                  value={active.name}
-                  onChange={(event) =>
-                    patchLayer(active.id, (layer) => ({ ...layer, name: event.target.value || 'Layer' }))
-                  }
-                />
-              </label>
-
               <label className="field">
                 <span>Form</span>
                 <select value={active.type} onChange={(event) => changeType(event.target.value as ShapeType)}>
@@ -652,77 +681,10 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
                 />
               )}
 
-              <div className="studio-section-head studio-section-head--small">
-                <h4>Transformation</h4>
-              </div>
-
-              {fixedMachineGeometry ? (
-                <p className="notice notice--info">Diese Form nutzt den gesamten Tisch; Position und Größe sind fest.</p>
-              ) : (
-                <div className="studio-fields">
-                  <label className="field">
-                    <span>X (mm)</span>
-                    <input
-                      type="number"
-                      step={1}
-                      value={active.x}
-                      onChange={(event) => changeTransform('x', Number(event.target.value))}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Y (mm)</span>
-                    <input
-                      type="number"
-                      step={1}
-                      value={active.y}
-                      onChange={(event) => changeTransform('y', Number(event.target.value))}
-                    />
-                  </label>
-                  {!fixedSize && (
-                    <>
-                      <label className="field">
-                        <span>Breite (mm)</span>
-                        <input
-                          type="number"
-                          min={5}
-                          step={1}
-                          value={active.width}
-                          onChange={(event) => changeTransform('width', Number(event.target.value))}
-                        />
-                      </label>
-                      <label className="field">
-                        <span>Höhe (mm)</span>
-                        <input
-                          type="number"
-                          min={5}
-                          step={1}
-                          value={active.height}
-                          onChange={(event) => changeTransform('height', Number(event.target.value))}
-                        />
-                      </label>
-                    </>
-                  )}
-                  <label className="field">
-                    <span>Drehung (°)</span>
-                    <input
-                      type="number"
-                      step={1}
-                      value={active.rotation}
-                      onChange={(event) => changeTransform('rotation', Number(event.target.value))}
-                    />
-                  </label>
-                </div>
-              )}
-
-              {!fixedSize && (
-                <label className="studio-check">
-                  <input
-                    type="checkbox"
-                    checked={active.maintainAspectRatio}
-                    onChange={(event) => toggleAspect(event.target.checked)}
-                  />
-                  <span>Seitenverhältnis beibehalten</span>
-                </label>
+              {fixedMachineGeometry && (
+                <p className="notice notice--info">
+                  Diese Form nutzt den gesamten Tisch; Position und Größe sind fest.
+                </p>
               )}
 
               <label className="field">
@@ -750,94 +712,21 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
 
       <div className="studio-export">
         <div className="studio-section-head">
-          <h3>Maschine & Export</h3>
-          <span>{studio.machine.maxRadius} mm Radius</span>
-        </div>
-        <div className="studio-fields">
-          <label className="field">
-            <span>Tischradius (mm)</span>
-            <input
-              type="number"
-              min={1}
-              max={100000}
-              step={1}
-              value={studio.machine.maxRadius}
-              onChange={(event) => patchMachine({ maxRadius: Number(event.target.value) || 1 })}
-            />
-          </label>
-          <label className="field">
-            <span className="field__row">
-              <span>rho-Maximum</span>
-              <strong>{studio.machine.polarRhoMax.toFixed(2)}</strong>
-            </span>
-            <input
-              className="range"
-              type="range"
-              min={0.01}
-              max={1}
-              step={0.01}
-              value={studio.machine.polarRhoMax}
-              onChange={(event) => patchMachine({ polarRhoMax: Number(event.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span>Startpunkt</span>
-            <select
-              value={studio.machine.startPoint}
-              onChange={(event) => patchMachine({ startPoint: event.target.value as EndpointTarget })}
-            >
-              {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Endpunkt</span>
-            <select
-              value={studio.machine.endPoint}
-              onChange={(event) => patchMachine({ endPoint: event.target.value as EndpointTarget })}
-            >
-              {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Dateiname</span>
-            <input
-              type="text"
-              value={studio.export.fileName}
-              onChange={(event) => patchExport({ fileName: event.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span>Vor dem Muster wischen (Clear)</span>
-            <select value={clear} onChange={(event) => setClear(event.target.value as ClearMode)}>
-              {CLEAR_MODES.map((mode) => (
-                <option key={mode.value} value={mode.value}>
-                  {mode.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <h3>Export</h3>
+          <span>{(sizeBytes / 1024).toFixed(1)} KB</span>
         </div>
 
-        <label className="studio-check">
+        <label className="field">
+          <span>Dateiname</span>
           <input
-            type="checkbox"
-            checked={studio.export.reverse}
-            onChange={(event) => patchExport({ reverse: event.target.checked })}
+            type="text"
+            value={studio.export.fileName}
+            onChange={(event) => patchExport({ fileName: event.target.value })}
           />
-          <span>Werkzeugweg umdrehen (innen/außen tauschen)</span>
+          <small>
+            Liegt danach als <code>{patternPath}</code> auf der SD-Karte.
+          </small>
         </label>
-
-        <p className="studio-file-info">
-          Ziel: <code>{patternPath}</code> · {(sizeBytes / 1024).toFixed(1)} KB
-        </p>
 
         <div className="button-stack">
           <button
@@ -873,10 +762,115 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
         )}
       </div>
 
-      <details className="panel thr-panel studio-preview-panel">
-        <summary>Dateianfang anzeigen</summary>
-        <pre>{previewLines}</pre>
-      </details>
+      {settingsOpen &&
+        createPortal(
+          <div className="sheet-backdrop" role="presentation" onClick={() => setSettingsOpen(false)}>
+            <div
+              className="sheet sheet--settings"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Maschine und Export"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="sheet__grip" aria-hidden="true" />
+              <div className="sheet__head">
+                <h3>Maschine & Export</h3>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Schließen"
+                  onClick={() => setSettingsOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="studio-fields">
+                <label className="field">
+                  <span>Tischradius (mm)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100000}
+                    step={1}
+                    value={studio.machine.maxRadius}
+                    onChange={(event) => patchMachine({ maxRadius: Number(event.target.value) || 1 })}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field__row">
+                    <span>rho-Maximum</span>
+                    <strong>{studio.machine.polarRhoMax.toFixed(2)}</strong>
+                  </span>
+                  <input
+                    className="range"
+                    type="range"
+                    min={0.01}
+                    max={1}
+                    step={0.01}
+                    value={studio.machine.polarRhoMax}
+                    onChange={(event) => patchMachine({ polarRhoMax: Number(event.target.value) })}
+                  />
+                </label>
+                <label className="field">
+                  <span>Startpunkt</span>
+                  <select
+                    value={studio.machine.startPoint}
+                    onChange={(event) => patchMachine({ startPoint: event.target.value as EndpointTarget })}
+                  >
+                    {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Endpunkt</span>
+                  <select
+                    value={studio.machine.endPoint}
+                    onChange={(event) => patchMachine({ endPoint: event.target.value as EndpointTarget })}
+                  >
+                    {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Vor dem Muster wischen (Clear)</span>
+                  <select value={clear} onChange={(event) => setClear(event.target.value as ClearMode)}>
+                    {CLEAR_MODES.map((mode) => (
+                      <option key={mode.value} value={mode.value}>
+                        {mode.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <label className="studio-check">
+                <input
+                  type="checkbox"
+                  checked={studio.export.reverse}
+                  onChange={(event) => patchExport({ reverse: event.target.checked })}
+                />
+                <span>Werkzeugweg umdrehen (innen/außen tauschen)</span>
+              </label>
+
+              <p className="studio-file-info">
+                Ziel: <code>{patternPath}</code> · {(sizeBytes / 1024).toFixed(1)} KB
+              </p>
+
+              <details className="thr-panel studio-preview-panel">
+                <summary>Dateianfang anzeigen</summary>
+                <pre>{previewLines}</pre>
+              </details>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

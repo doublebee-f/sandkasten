@@ -11,7 +11,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
 import { useTableAction } from '../hooks/useTableAction'
+import { useSmoothProgress } from '../hooks/useSmoothProgress'
 import { LedEditor } from './LedEditor'
+import { effectLabel } from './ledOptions'
 import { SandBed } from './SandBed'
 
 interface ControlTabProps {
@@ -28,18 +30,11 @@ function formatSeconds(total: number): string {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
 
-function stateTone(state: string): string {
-  if (state === 'Idle') return 'idle'
-  if (state === 'Hold') return 'hold'
-  if (state === 'Alarm' || state === 'ConfigAlarm') return 'alarm'
-  if (state === 'Run' || state === 'Cycle' || state === 'Home' || state === 'Jog') return 'busy'
-  return 'offline'
-}
-
 export function ControlTab({ client, status, error, lastUpdated, refresh }: ControlTabProps) {
   const { busy, message, run, setMessage } = useTableAction(refresh)
   const [speedModalOpen, setSpeedModalOpen] = useState(false)
   const [ledOpen, setLedOpen] = useState(false)
+  const [statusOpen, setStatusOpen] = useState(false)
   const [feed, setFeed] = useState(500)
   const pendingFeed = useRef<number | null>(null)
   const feedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -47,8 +42,8 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
   const state = status?.state ?? 'Offline'
   const held = state === 'Hold'
   const active = Boolean(status?.running)
-  const progress = status?.progress ?? 0
-  const progressPercent = progress < 0 ? 0 : Math.max(0, Math.min(1, progress)) * 100
+  // Weicher Fortschritt: der Balken springt nicht mehr im Sekundentakt.
+  const progressPercent = useSmoothProgress(status)
 
   // Status-Feed uebernehmen, solange der Nutzer nicht gerade am Regler zieht.
   useEffect(() => {
@@ -99,23 +94,15 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
   }
 
   return (
-    <section className="tab-panel" aria-labelledby="control-title">
-      <div className="control-topline">
-        <div>
-          <p className="eyebrow">Steuerung</p>
-          <h2 id="control-title" className="panel-title">
-            Tisch im Blick
-          </h2>
-        </div>
-        <span className={`status-pill status-pill--${stateTone(state)}`}>{state}</span>
-      </div>
-
+    <section className="tab-panel" aria-label="Steuerung">
       <div className="sandbed-card">
         <SandBed
           theta={status?.theta}
           rho={status?.rho}
           running={active}
           filename={status?.file}
+          client={client}
+          progress={progressPercent / 100}
         />
         <div className="metric-stack">
           <div className="metric">
@@ -127,154 +114,225 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
             <strong>{status ? status.rho.toFixed(3) : '—'}</strong>
           </div>
         </div>
-      </div>
-
-      <div className="tile-grid">
-        <button
-          type="button"
-          className="tile tile--button"
-          onClick={() => setSpeedModalOpen(true)}
-          aria-label="Geschwindigkeit einstellen"
-        >
-          <span className="tile__label">Feed</span>
-          <span className="tile__value">
-            {feed}
-            <small>mm/min</small>
-          </span>
-          <span className="tile__hint">Einstellen</span>
-        </button>
-
-        <div className="tile">
-          <span className="tile__label">Fortschritt</span>
-          <span className="tile__value">{progress < 0 ? 'Clear' : `${progressPercent.toFixed(0)} %`}</span>
-          <span className="tile__meta">{status ? formatSeconds(status.elapsed) : '—'}</span>
+        {/* Status und LED stecken in der Anzeige - so bleibt der Bildschirm
+            frei von Kacheln. */}
+        <div className="sandbed-card__actions">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Status anzeigen"
+            title="Status"
+            onClick={() => setStatusOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v5M12 7.6v.6" strokeLinecap="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="LED-Steuerung öffnen"
+            title="LED"
+            onClick={() => setLedOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path
+                d="M9 18h6M10 21h4M8.5 14.5a6 6 0 1 1 7 0c-.9.7-1.5 1.5-1.5 2.5h-4c0-1-.6-1.8-1.5-2.5Z"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path d="M12 3v1M4.9 5.9l.7.7M19.1 5.9l-.7.7" strokeLinecap="round" />
+            </svg>
+          </button>
         </div>
       </div>
 
-      <button
-        type="button"
-        className="tile tile--button led-tile"
-        onClick={() => setLedOpen(true)}
-        aria-label="LED-Steuerung öffnen"
-      >
-        <span className="tile__label">LED</span>
-        <span className="tile__value led-tile__value">
-          <span className="led-tile__dot" aria-hidden="true" />
-          {status?.led.effect || '–'}
-        </span>
-        <span className="tile__hint">Farbe, Effekt & Helligkeit</span>
-      </button>
-
-      <div className="control-grid control-grid--two">
+      {/* Transport-Leiste wie beim Kassettenrecorder: nur Symbole. */}
+      <div className="transport">
         <button
           type="button"
-          className="touch-button touch-button--primary"
+          className="transport__key transport__key--play"
+          aria-label={held ? 'Weiter' : 'Pause'}
+          title={held ? 'Weiter' : 'Pause'}
           disabled={busy !== null || !status?.running}
           onClick={() =>
             void run(held ? 'Weiter' : 'Pause', () => (held ? client.resume() : client.pause()))
           }
         >
-          {held ? '▶ Weiter' : '❚❚ Pause'}
+          {held ? (
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="m8 5 11 7-11 7V5Z" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M7 5h4v14H7zM13 5h4v14h-4z" />
+            </svg>
+          )}
         </button>
         <button
           type="button"
-          className="touch-button touch-button--danger"
+          className="transport__key transport__key--stop"
+          aria-label="Stop"
+          title="Stop"
           disabled={busy !== null || !status}
           onClick={() => void run('Stop', () => client.stop())}
         >
-          ■ Stop
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2" />
+          </svg>
         </button>
-      </div>
-
-      <div className="control-grid control-grid--three">
         <button
           type="button"
-          className="touch-button"
+          className="transport__key"
+          aria-label="Homing"
+          title="Home"
           disabled={busy !== null || !status || active}
           onClick={() => void run('Homing', () => client.home())}
         >
-          ⌂ Home
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d="M4 11.5 12 4l8 7.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M6.5 10.5V20h11v-9.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
         <button
           type="button"
-          className="touch-button"
+          className="transport__key"
+          aria-label="Unlock"
+          title="Unlock"
           disabled={busy !== null || !status}
           onClick={() => void run('Unlock', () => client.command('$X'))}
         >
-          Unlock
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <rect x="5" y="10" width="14" height="10" rx="2.5" />
+            <path d="M8 10V7.5a4 4 0 0 1 7.5-2" strokeLinecap="round" />
+          </svg>
         </button>
         <button
           type="button"
-          className="touch-button"
+          className="transport__key"
+          aria-label="Status neu laden"
+          title="Neu laden"
           disabled={busy !== null}
           onClick={() => {
             setMessage('Status aktualisiert')
             refresh()
           }}
         >
-          ⟳ Neu laden
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.6-5.9" strokeLinecap="round" />
+            <path d="M20 4v4h-4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
       </div>
 
-      <div className="panel">
-        <div className="panel-heading">
-          <div>
-            <p className="eyebrow">Status</p>
-            <h2 className="panel-title">Details</h2>
-          </div>
-          <span className="chip">
-            {lastUpdated ? new Date(lastUpdated).toLocaleTimeString('de-DE') : 'warte …'}
-          </span>
-        </div>
+      <button
+        type="button"
+        className="tile tile--button"
+        onClick={() => setSpeedModalOpen(true)}
+        aria-label="Geschwindigkeit einstellen"
+      >
+        <span className="tile__label">Feed</span>
+        <span className="tile__value">
+          {feed}
+          <small>mm/min</small>
+        </span>
+        <span className="tile__hint">Einstellen</span>
+      </button>
 
-        {!status && !error && <p className="hint">Noch keine Antwort vom Tisch.</p>}
-
-        {status && (
-          <>
-            <dl className="facts">
-              <dt>Datei</dt>
-              <dd>
-                <code>{status.file || '–'}</code>
-              </dd>
-              <dt>Fortschritt</dt>
-              <dd>{progress < 0 ? 'Clear-Muster' : `${progressPercent.toFixed(1)} %`}</dd>
-              <dt>Laufzeit</dt>
-              <dd>{formatSeconds(status.elapsed)}</dd>
-              <dt>Feed</dt>
-              <dd>
-                {status.feed} mm/min ({status.feed_override} %)
-              </dd>
-              <dt>LED</dt>
-              <dd>
-                {status.led.effect || '–'} · {Math.round((status.led.brightness / 255) * 100)} %
-              </dd>
-              <dt>SD-Karte</dt>
-              <dd>{status.sd_ok ? 'erkannt' : 'fehlt'}</dd>
-            </dl>
-
-            <div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progressPercent)}>
-              <div className="progress-fill" style={{ width: `${progressPercent}%` }} />
+      {/* Status liegt im Blatt hinter dem "i"-Knopf in der Anzeige. */}
+      {statusOpen && (
+        <div
+          className="sheet-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setStatusOpen(false)
+          }}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Status des Tisches"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="sheet__grip" aria-hidden="true" />
+            <div className="sheet__head">
+              <h3>Status</h3>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Schließen"
+                onClick={() => setStatusOpen(false)}
+              >
+                ✕
+              </button>
             </div>
 
-            {status.playlist.active && (
-              <p className="notice notice--info">
-                Playlist <strong>{status.playlist.name}</strong>: {status.playlist.index + 1}/{status.playlist.total}
-                {status.playlist.next ? ` · als Nächstes ${status.playlist.next}` : ''}
-              </p>
+            {!status && !error && <p className="hint">Noch keine Antwort vom Tisch.</p>}
+
+            {status && (
+              <>
+                <dl className="facts">
+                  <dt>Datei</dt>
+                  <dd>
+                    <code>{status.file || '–'}</code>
+                  </dd>
+                  <dt>Fortschritt</dt>
+                  <dd>{status.progress < 0 ? 'Clear-Muster' : `${progressPercent.toFixed(1)} %`}</dd>
+                  <dt>Laufzeit</dt>
+                  <dd>{formatSeconds(status.elapsed)}</dd>
+                  <dt>Feed</dt>
+                  <dd>
+                    {status.feed} mm/min ({status.feed_override} %)
+                  </dd>
+                  <dt>LED</dt>
+                  <dd>
+                    {effectLabel(status.led.effect)} · {Math.round((status.led.brightness / 255) * 100)} %
+                  </dd>
+                  <dt>SD-Karte</dt>
+                  <dd>{status.sd_ok ? 'erkannt' : 'fehlt'}</dd>
+                </dl>
+
+                <div
+                  className="progress-track"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(progressPercent)}
+                >
+                  <div className="progress-fill" style={{ width: `${progressPercent}%` }} />
+                </div>
+
+                {status.playlist.active && (
+                  <p className="notice notice--info">
+                    Playlist <strong>{status.playlist.name}</strong>: {status.playlist.index + 1}/
+                    {status.playlist.total}
+                    {status.playlist.next ? ` · als Nächstes ${status.playlist.next}` : ''}
+                  </p>
+                )}
+
+                {!status.sd_ok && (
+                  <p className="notice notice--error">Keine SD-Karte erkannt – Muster und Playlists fehlen.</p>
+                )}
+                {status.heap_largest < 20_000 && (
+                  <p className="notice notice--error">
+                    Wenig Heap ({status.heap_largest} Byte größter Block) – Polling wird gedrosselt.
+                  </p>
+                )}
+
+                <p className="hint">
+                  Zuletzt aktualisiert:{' '}
+                  {lastUpdated ? new Date(lastUpdated).toLocaleTimeString('de-DE') : 'warte …'}
+                </p>
+              </>
             )}
 
-            {!status.sd_ok && <p className="notice notice--error">Keine SD-Karte erkannt – Muster und Playlists fehlen.</p>}
-            {status.heap_largest < 20_000 && (
-              <p className="notice notice--error">
-                Wenig Heap ({status.heap_largest} Byte größter Block) – Polling wird gedrosselt.
-              </p>
-            )}
-          </>
-        )}
-
-        {message && <p className={`notice ${message.includes(': ok') ? 'notice--ok' : 'notice--error'}`}>{message}</p>}
-        {error && <p className="notice notice--error">{error}</p>}
-      </div>
+            {message && <p className="notice notice--ok">{message}</p>}
+            {error && <p className="notice notice--error">{error}</p>}
+          </div>
+        </div>
+      )}
 
       {ledOpen && (
         <LedEditor client={client} status={status} onClose={() => setLedOpen(false)} onChanged={refresh} />

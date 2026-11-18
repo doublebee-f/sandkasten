@@ -21,8 +21,8 @@ describe('PatternStudio', () => {
     // Kopf, Layerliste, Gestenhinweis und Exportbereich sind vorhanden.
     expect(html).toContain('Layerbasierter Generator')
     expect(html).toContain('Spirale')
-    expect(html).toContain('Eckgriffe skalieren')
-    expect(html).toContain('Maschine &amp; Export')
+    expect(html).toContain('Griffe skalieren')
+    expect(html).toContain('Maschine und Export')
     expect(html).toContain('Hochladen &amp; starten')
     expect(html).toContain('/patterns/')
   })

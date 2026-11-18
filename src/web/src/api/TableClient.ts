@@ -16,6 +16,9 @@ const DEFAULT_TIMEOUT_MS = 5000
 /** Uploads duerfen laenger dauern: die SD-Karte des ESP32 ist langsam. */
 const UPLOAD_TIMEOUT_MS = 60000
 
+/** Datei-Reads (`.thr` fuer die Vorschau) sind ebenfalls langsam. */
+const FILE_TIMEOUT_MS = 20000
+
 /** Fehler mit HTTP-Kontext, damit die UI gezielt reagieren kann. */
 export class TableError extends Error {
   readonly status?: number
@@ -144,14 +147,27 @@ export class TableClient {
    * Quelle: API.md, Abschnitt "Upload" und COMMANDS.md.
    */
   async upload(path: string, content: string): Promise<UploadResponse> {
-    const target = path.startsWith('/') ? path : `/${path}`
     const bytes = new TextEncoder().encode(content)
+    return this.uploadBlob(path, new Blob([bytes], { type: 'text/plain' }))
+  }
+
+  /**
+   * Binaerdatei auf die SD-Karte legen (z. B. ein Vorschaubild).
+   *
+   * Derselbe Multipart-Vertrag wie `upload()`: Der Dateiname ist der
+   * komplette Zielpfad, das Feld `<pfad>S` traegt die Groesse. Die Firmware
+   * legt fehlende Elternordner beim Upload selbst an, deshalb ist fuer
+   * `/patterns/cached_images/<unterordner>/<name>.png` kein separates
+   * `createdir` noetig (WebServer.cpp, `create_directories(fpath.parent_path())`).
+   */
+  async uploadBlob(path: string, blob: Blob): Promise<UploadResponse> {
+    const target = path.startsWith('/') ? path : `/${path}`
     const form = new FormData()
 
     // Groessenfeld: Name ist "<zielpfad>S" (siehe API.md).
-    form.append(`${target}S`, String(bytes.length))
+    form.append(`${target}S`, String(blob.size))
     // Datei: Name UND Dateiname sind der Zielpfad.
-    form.append(target, new Blob([bytes], { type: 'text/plain' }), target)
+    form.append(target, blob, target)
 
     return this.request<UploadResponse>('/upload', {
       method: 'POST',
@@ -164,6 +180,35 @@ export class TableClient {
   async deleteFile(dir: string, filename: string): Promise<UploadResponse> {
     const query = new URLSearchParams({ path: dir, action: 'delete', filename, dontlist: 'yes' })
     return this.request<UploadResponse>(`/upload?${query.toString()}`)
+  }
+
+  /**
+   * Datei von der SD-Karte holen (z. B. eine `.thr` fuer die Vorschau).
+   *
+   * Die Firmware liefert Dateien ueber den Datei-Handler: `GET /sd/<pfad>`,
+   * z. B. `/sd/patterns/star.thr`. `path` ist der Pfad *auf der SD-Karte*
+   * ("/patterns/star.thr"); das "/sd" setzt die Methode. Das ist genau der
+   * Weg, den auch die Original-App fuer die Vorschau nimmt ("The app fetches
+   * the `.thr` and renders the polar preview locally", API.md, Abschnitt
+   * "Fetch a file").
+   *
+   * Achtung: Die Route ist im Passwort-Modus geschuetzt; bei 503 (Board
+   * unter Speicherdruck) sollte der Aufrufer spaeter erneut versuchen.
+   */
+  async fetchFile(path: string, signal?: AbortSignal): Promise<string> {
+    const target = path.startsWith('/') ? path : `/${path}`
+    return this.requestText(`/sd${target}`, { signal, timeoutMs: FILE_TIMEOUT_MS })
+  }
+
+  /**
+   * Binaerdatei von der SD-Karte holen (z. B. ein Vorschaubild).
+   *
+   * Gleiche Route wie `fetchFile()`, nur ohne Umwandlung in Text. Die
+   * Vorschaubilder liegen neben den Mustern unter `/patterns/cached_images/`.
+   */
+  async fetchBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+    const target = path.startsWith('/') ? path : `/${path}`
+    return this.requestBlob(`/sd${target}`, { signal, timeoutMs: FILE_TIMEOUT_MS })
   }
 
   /**
@@ -239,6 +284,27 @@ export class TableClient {
     path: string,
     init: RequestInit & { timeoutMs?: number; signal?: AbortSignal | null } = {},
   ): Promise<string> {
+    const response = await this.fetchResponse(path, init)
+    return response.text()
+  }
+
+  private async requestBlob(
+    path: string,
+    init: RequestInit & { timeoutMs?: number; signal?: AbortSignal | null } = {},
+  ): Promise<Blob> {
+    const response = await this.fetchResponse(path, init)
+    return response.blob()
+  }
+
+  /**
+   * Anfrage ausfuehren, Timeout/Signal verbinden und HTTP-Fehler in
+   * `TableError` uebersetzen. Der Body bleibt ungelesen, damit der Aufrufer
+   * ihn als Text oder Blob auswerten kann.
+   */
+  private async fetchResponse(
+    path: string,
+    init: RequestInit & { timeoutMs?: number; signal?: AbortSignal | null } = {},
+  ): Promise<Response> {
     const timeoutMs = init.timeoutMs ?? this.timeoutMs
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -258,9 +324,8 @@ export class TableClient {
         cache: 'no-store',
       })
 
-      const text = await response.text()
-
       if (!response.ok) {
+        const text = await response.text()
         throw new TableError(
           `${path} -> HTTP ${response.status}${text ? `: ${text.trim().slice(0, 200)}` : ''}`,
           response.status,
@@ -268,7 +333,7 @@ export class TableClient {
         )
       }
 
-      return text
+      return response
     } catch (error) {
       if (error instanceof TableError) throw error
       if (error instanceof DOMException && error.name === 'AbortError') {

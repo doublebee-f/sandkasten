@@ -27,6 +27,7 @@ import {
   scaleLayerByWheel,
 } from '../pattern/studio/transform'
 import type { MachineSettings, StudioLayer, StudioPoint, ToolpathSegment } from '../pattern/studio/types'
+import { SandPreview } from './SandPreview'
 
 /** Aenderungen, die eine Geste am aktiven Layer ausloest. */
 export type LayerTransformPatch = Partial<
@@ -312,8 +313,9 @@ export function StudioPreview({
 
   return (
     <div className="studio-preview">
-      <div className="sand-bed__ring sand-bed__ring--outer" />
-      <div className="sand-bed__ring sand-bed__ring--inner" />
+      {/* Derselbe Sand wie im grossen Bett; die SVG-Ebene liegt nur fuer die
+          Bearbeitung darueber. */}
+      <SandPreview />
       <svg
         ref={svgRef}
         viewBox="0 0 100 100"
@@ -454,14 +456,6 @@ export function StudioPreview({
 
         {ball && <circle cx={ball.x} cy={ball.y} r={3.2} className={`sand-bed__ball${running ? ' sand-bed__ball--running' : ''}`} />}
       </svg>
-      <div className="studio-preview__legend">
-        {layers.map((layer) => (
-          <span key={layer.id} className={layer.id === activeId ? 'is-active' : undefined}>
-            {layer.name}
-          </span>
-        ))}
-        {layers.length === 0 && <span>Noch kein Layer</span>}
-      </div>
     </div>
   )
 }

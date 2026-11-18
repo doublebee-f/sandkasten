@@ -10,7 +10,10 @@
 import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
+import { useSmoothProgress } from '../hooks/useSmoothProgress'
 import { PlayerModal } from './PlayerModal'
+import { SandPreview } from './SandPreview'
+import { StartSheet } from './StartSheet'
 
 interface PlayerBarProps {
   client: TableClient
@@ -35,14 +38,17 @@ function formatSeconds(total: number): string {
 export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [modal, setModal] = useState<'player' | 'queue' | null>(null)
+  const [modal, setModal] = useState<'player' | null>(null)
+  /** Blatt "Was abspielen?" */
+  const [startOpen, setStartOpen] = useState(false)
 
   const file = status?.file ?? ''
   const title = file ? displayName(file) : 'Kein Muster'
   const running = Boolean(status?.running)
   const held = status?.state === 'Hold'
   const playlist = status?.playlist
-  const progress = status && status.progress >= 0 ? Math.max(0, Math.min(1, status.progress)) * 100 : 0
+  // Weicher Fortschritt (zwischen den Abfragen hochgerechnet).
+  const progress = useSmoothProgress(status)
   const elapsed = status?.elapsed ?? 0
   const total = progress > 0.5 ? elapsed / (progress / 100) : 0
   const nextName = playlist?.active ? displayName(playlist.next) : ''
@@ -71,9 +77,10 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
   }
 
   // Mini-Kugel im Format des grossen Sandbetts.
-  const rho = Math.max(0, Math.min(1, status?.rho ?? 0))
-  const ballX = 50 + rho * 40 * Math.sin(status?.theta ?? 0)
-  const ballY = 50 - rho * 40 * Math.cos(status?.theta ?? 0)
+  const ball =
+    typeof status?.theta === 'number' && typeof status.rho === 'number'
+      ? { theta: status.theta, rho: status.rho }
+      : null
 
   return (
     <>
@@ -90,11 +97,9 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
               onClick={() => setModal('player')}
               aria-label="Player öffnen"
             >
-              <svg className="player-cover" viewBox="0 0 100 100" aria-hidden="true">
-                <circle cx="50" cy="50" r="47" fill="#421454" stroke="rgba(255,215,73,.18)" />
-                <circle cx="50" cy="50" r="36" fill="none" stroke="rgba(255,215,73,.10)" />
-                <circle cx={ballX} cy={ballY} r="5" fill="#FFD749" opacity={running ? 1 : 0.55} />
-              </svg>
+              <span className="player-cover" aria-hidden="true">
+                <SandPreview ball={ball} />
+              </span>
               <span className="player-info">
                 <span className="player-title">{title}</span>
                 <span className={`player-subtitle${error ? ' player-subtitle--error' : ''}`}>{subtitle}</span>
@@ -137,9 +142,9 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
               <button
                 type="button"
                 className="icon-button"
-                aria-label="Queue öffnen"
-                title="Queue"
-                onClick={() => setModal('queue')}
+                aria-label="Was abspielen?"
+                title="Was abspielen?"
+                onClick={() => setStartOpen(true)}
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                   <path d="M4 6h16M4 12h10M4 18h7M17 16v5m-2.5-2.5h5" strokeLinecap="round" />
@@ -155,10 +160,11 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
           client={client}
           status={status}
           refresh={refresh}
-          initialQueue={modal === 'queue'}
           onClose={() => setModal(null)}
         />
       )}
+
+      {startOpen && <StartSheet client={client} onClose={() => setStartOpen(false)} onStarted={refresh} />}
     </>
   )
 }

@@ -59,7 +59,16 @@ export function App() {
             <p className="eyebrow">Polar Sandbox</p>
             <h1 className="app-title">Sandtisch</h1>
           </div>
-          <span className={`status-pill status-pill--${online ? stateTone(state) : 'offline'}`}>{state}</span>
+          {/* Status als Punkt: der Text steht nur daneben, wenn etwas
+              Aufmerksamkeit braucht (Alarm, Offline). */}
+          <span
+            className={`status-dot status-dot--${online ? stateTone(state) : 'offline'}`}
+            title={state}
+            role="status"
+            aria-label={`Status: ${state}`}
+          >
+            {state !== 'Idle' && state !== 'Run' && <span className="status-dot__label">{state}</span>}
+          </span>
         </header>
 
         <main className="app-content">

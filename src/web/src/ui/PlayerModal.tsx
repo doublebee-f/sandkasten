@@ -13,14 +13,13 @@ import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
 import { useTableAction } from '../hooks/useTableAction'
+import { useSmoothProgress } from '../hooks/useSmoothProgress'
 import { SandBed } from './SandBed'
 
 interface PlayerModalProps {
   client: TableClient
   status: SandStatus | null
   refresh: () => void
-  /** true = direkt mit geoeffneter Queue starten. */
-  initialQueue?: boolean
   onClose: () => void
 }
 
@@ -44,8 +43,8 @@ function formatSeconds(total: number): string {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
 
-export function PlayerModal({ client, status, refresh, initialQueue = false, onClose }: PlayerModalProps) {
-  const [showQueue, setShowQueue] = useState(initialQueue)
+export function PlayerModal({ client, status, refresh, onClose }: PlayerModalProps) {
+  const [showQueue, setShowQueue] = useState(false)
   const { busy, message, run } = useTableAction(refresh)
 
   const file = status?.file ?? ''
@@ -55,7 +54,8 @@ export function PlayerModal({ client, status, refresh, initialQueue = false, onC
   const playlist = status?.playlist
   const category = playlist?.active ? `Playlist ${playlist.name}` : 'Polar Sandbox'
 
-  const progress = status && status.progress >= 0 ? Math.max(0, Math.min(1, status.progress)) : 0
+  // Weicher Fortschritt (zwischen den Abfragen hochgerechnet).
+  const progress = useSmoothProgress(status) / 100
   const elapsed = status?.elapsed ?? 0
   const total = progress > 0.005 ? elapsed / progress : 0
 
@@ -157,6 +157,8 @@ export function PlayerModal({ client, status, refresh, initialQueue = false, onC
                 rho={status?.rho}
                 running={running}
                 filename={status?.file}
+                client={client}
+                progress={progress}
               />
             </div>
 

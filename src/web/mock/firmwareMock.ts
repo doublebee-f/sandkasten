@@ -27,8 +27,17 @@ interface MockPlaylist {
   items: string[]
 }
 
+/** Binaerdatei auf der "SD-Karte" (z. B. ein Vorschaubild). */
+interface MockAsset {
+  path: string
+  data: Buffer
+  contentType: string
+}
+
 interface MockState {
   patterns: Map<string, MockPattern>
+  /** Nicht-Text-Dateien wie `/patterns/cached_images/x.png`. */
+  assets: Map<string, MockAsset>
   playlists: Map<string, MockPlaylist>
   /** App-Einstellungen wie `/sand_settings` sie zurueckgibt (alles Strings). */
   settings: Record<string, string>
@@ -60,6 +69,30 @@ function withoutExtension(name: string): string {
   return name.replace(/\.[^.]+$/, '')
 }
 
+/** Ablagepfad des Vorschaubilds zu einem Muster (wie im Client). */
+function previewAssetPath(patternPath: string): string {
+  const relative = patternPath.replace(/^\/patterns\//, '').replace(/\.thr$/i, '')
+  return `/patterns/cached_images/${relative}.png`
+}
+
+/** Content-Type anhand der Endung; reicht fuer Bilder und Text. */
+function contentTypeFor(path: string): string {
+  const lower = path.toLowerCase()
+  if (lower.endsWith('.png')) return 'image/png'
+  if (lower.endsWith('.webp')) return 'image/webp'
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg'
+  if (lower.endsWith('.txt') || lower.endsWith('.thr')) return 'text/plain'
+  return 'application/octet-stream'
+}
+
+/** Binaerdatei mit passendem Typ ausliefern (fuer Vorschaubilder). */
+function sendBuffer(res: ServerResponse, code: number, data: Buffer, contentType: string) {
+  res.statusCode = code
+  res.setHeader('Content-Type', contentType)
+  res.setHeader('Cache-Control', 'no-cache')
+  res.end(data)
+}
+
 /**
  * Playlist-Text wie ihn die Firmware liest: eine Zeile pro Muster,
  * `#`-Kommentare und Leerzeilen werden ignoriert, ein fehlender fuehrender
@@ -78,6 +111,7 @@ function parsePlaylistContent(content: string): string[] {
 function createState(): MockState {
   const state: MockState = {
     patterns: new Map(),
+    assets: new Map(),
     playlists: new Map(),
     settings: {
       'THR/Feed': '500',
@@ -111,6 +145,51 @@ function createState(): MockState {
     size: 74,
   })
   state.playlists.set('demo.txt', { filename: 'demo.txt', items: ['/patterns/beispiel.thr'] })
+
+  // Ein paar Muster mit unterschiedlicher Form, damit die Vorschauen im
+  // Mock etwas zeigen (Spirale, Stern, Lissajous, Raster).
+  const demo = (name: string, points: Array<[number, number]>): void => {
+    const content = points.map(([theta, rho]) => `${theta.toFixed(5)} ${rho.toFixed(5)}`).join('\n')
+    state.patterns.set(`/patterns/${name}.thr`, {
+      path: `/patterns/${name}.thr`,
+      content: `# ${name}\n${content}\n`,
+      size: content.length,
+    })
+  }
+
+  const spiral: Array<[number, number]> = []
+  for (let index = 0; index <= 400; index++) {
+    const t = index / 400
+    spiral.push([t * Math.PI * 8, t * 0.95])
+  }
+  demo('spirale', spiral)
+
+  const star: Array<[number, number]> = []
+  for (let index = 0; index <= 300; index++) {
+    const t = index / 300
+    const angle = t * Math.PI * 2 * 5
+    const radius = 0.25 + 0.7 * Math.abs(Math.cos(angle * 2.5))
+    star.push([angle, radius])
+  }
+  demo('stern', star)
+
+  const lissajous: Array<[number, number]> = []
+  for (let index = 0; index <= 500; index++) {
+    const t = (index / 500) * Math.PI * 2
+    lissajous.push([t, Math.min(1, Math.abs(Math.sin(t * 3) * 0.6 + Math.cos(t * 2) * 0.35))])
+  }
+  demo('lissajous', lissajous)
+
+  const raster: Array<[number, number]> = []
+  for (let row = 0; row <= 8; row++) {
+    for (let col = 0; col <= 40; col++) {
+      const x = (col / 40) * 2 - 1
+      const y = (row / 8) * 2 - 1
+      raster.push([Math.atan2(x, y) + Math.PI, Math.sqrt(x * x + y * y)])
+    }
+  }
+  demo('raster', raster)
+
   return state
 }
 
@@ -362,6 +441,7 @@ function createHandler() {
     if (route === '/sand_patterns') {
       // Laut API.md: JSON-Array von Pfaden relativ zu /patterns.
       const items = [...state.patterns.keys()]
+        .filter((path) => /\.thr$/i.test(path))
         .map((path) => path.replace(/^\/patterns\//, ''))
         .sort()
       sendJson(res, 200, items)
@@ -376,6 +456,43 @@ function createHandler() {
 
     if (route === '/sand_settings') {
       sendJson(res, 200, state.settings)
+      return
+    }
+
+    // Datei-Handler der Firmware: `GET /sd/<pfad>` liefert den Inhalt
+    // (z. B. `/sd/patterns/beispiel.thr`). Quelle: API.md, "Fetch a file".
+    if (route.startsWith('/sd/')) {
+      const filePath = route.slice(3)
+
+      // Vorschaubilder und andere Binaerdateien zuerst: sie liegen zwar unter
+      // `/patterns/...`, sind aber keine `.thr`-Muster.
+      const asset = state.assets.get(filePath)
+      if (asset) {
+        sendBuffer(res, 200, asset.data, asset.contentType)
+        return
+      }
+
+      if (filePath.startsWith('/patterns/')) {
+        const pattern = state.patterns.get(filePath)
+        if (!pattern) {
+          sendText(res, 404, 'not found')
+          return
+        }
+        sendText(res, 200, pattern.content)
+        return
+      }
+
+      if (filePath.startsWith('/playlists/')) {
+        const playlist = state.playlists.get(baseName(filePath))
+        if (!playlist) {
+          sendText(res, 404, 'not found')
+          return
+        }
+        sendText(res, 200, playlist.items.join('\n') + '\n')
+        return
+      }
+
+      sendText(res, 404, 'not found')
       return
     }
 
@@ -506,6 +623,16 @@ function createHandler() {
             continue
           }
 
+          // Bilder (Vorschauen) binaer ablegen; Textmuster bleiben lesbar.
+          if (/\.(png|webp|jpe?g)$/i.test(target)) {
+            state.assets.set(target, {
+              path: target,
+              data: Buffer.from(part.data),
+              contentType: contentTypeFor(target),
+            })
+            continue
+          }
+
           // Alles andere landet (wie bei der Firmware) unter /patterns.
           state.patterns.set(target, {
             path: target,
@@ -536,7 +663,10 @@ function createHandler() {
         if (dir.startsWith('/playlists')) {
           state.playlists.delete(filename)
         } else {
-          state.patterns.delete(`${dir}/${filename}`.replace(/\/+/g, '/'))
+          const patternPath = `${dir}/${filename}`.replace(/\/+/g, '/')
+          state.patterns.delete(patternPath)
+          // Das zugehoerige Vorschaubild auf der SD-Karte mit entfernen.
+          state.assets.delete(previewAssetPath(patternPath))
         }
       }
 

@@ -12,10 +12,12 @@ ein Spotify-artiger Player. Bibliothek, OTA und Passwort-Verwaltung folgen in M2
 
 Die Oberfläche übernimmt das eigene mobile Tab-Design „Polar Sandbox" (drei
 Tabs, runde Sandbett-Vorschau, Player-Leiste, dunkle Palette) und nutzt bewusst
-**eine Akzentfarbe** (Sandgelb `#FFD749`); Violett bleibt die Bühne des
-Sandbetts, Rot/Grün sind nur semantisch. Details und Quellenbelege stehen in
+**eine Akzentfarbe** (Sandgelb `#FFD749`); das Sandbett ist neutralgrau, Rot/Grün
+sind nur semantisch. Wie auf dem echten Tisch zieht eine Stahlkugel eine Furche
+mit aufgeworfenem Wall in den Sand — dieselbe Relief-Optik nutzen Steuerung,
+Player, Musterliste und Studio. Details und Quellenbelege stehen in
 `docs/PROJEKT.md`, **Teil C, Abschnitt C6b** (`DS-001`–`DS-010`), **C6**
-(`SF-001`–`SF-013`) und **C6c** (`ST-001`–`ST-009`).
+(`SF-001`–`SF-016`) und **C6c** (`ST-001`–`ST-014`).
 
 ## Stack
 
@@ -35,8 +37,8 @@ npm run dev            # http://localhost:5173
 Ohne Board läuft die App im **Mock-Modus**: Der Dev-Server beantwortet
 `/sand_status`, `/sand_patterns`, `/sand_playlists`, `/sand_settings`,
 `/sand_led`, `/sand_feed`, `/command` und `/upload` mit plausiblen Daten
-(siehe `mock/firmwareMock.ts`). Muster, Playlists und Einstellungen leben nur im
-Speicher des Dev-Servers.
+(siehe `mock/firmwareMock.ts`). Muster, Playlists, Vorschaubilder und
+Einstellungen leben nur im Speicher des Dev-Servers.
 
 ### Gegen den echten Tisch (Dev-Server)
 
@@ -63,52 +65,57 @@ blockiert der Browser das wegen CORS.
 
 Die App hat drei Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
 
-1. **Steuerung** (Start-Tab): rundes Sandbett mit θ/ρ, Fortschritt und Laufzeit.
-   Kachel **Feed** öffnet die Geschwindigkeit (`/sand_feed?mm=…`, wirkt auch
-   mitten im Muster, ohne Flash-Schreiben). Die Kachel **LED** öffnet den
-   LED-Editor: Primär-/Zweitfarbe, Effekt, Palette, Helligkeit, Tempo und
-   Intensität wirken sofort über `/sand_led` (kein Flash-Schreiben). „LEDs aus"
-   setzt den Effekt auf `off`, weil die Firmware keinen `power`-Parameter kennt.
-   Darunter Pause/Weiter, Stop, Home, Unlock und Status-Details.
-2. **Muster**: Das **Musterstudio** (Port des Sandtable Studio) erzeugt Muster
-   aus mehreren Layern. Jeder Layer hat eine Form (Polygon, Stern, Kreis, Herz,
-   Reuleaux, Rose, Kleeblatt, Netz, Wischer, Kreispacker, Flächenfüller,
-   Flusskacheln, fraktale Linien, Labyrinth, Punkt, Linienzug mit eigener
-   Punkteliste sowie die generativen Sandify-Formen **Voronoi**,
-   **Rauschwellen**, **Vibration (Chladni)**, **Fraktales Spirograph**,
-   **Tessellation Twist** und **V1 Engineering**), eigene Parameter und eine
-   Transformation (Position, Größe, Drehung, Seitenverhältnis). Layer lassen sich
-   ein-/ausblenden, kopieren, löschen und umsortieren; die Verbindung zur
-   vorherigen Ebene läuft direkt oder am Tischrand. Start-/Endpunkt, Tischradius,
-   `rho`-Maximum und Clear-Modus sind einstellbar. Die Vorschau zeigt alle
-   Layerpfade und die Live-Kugel.
-   **Direkt in der Vorschau** lässt sich der aktive Layer per Maus oder Finger
-   bearbeiten: antippen/ziehen verschiebt, die vier Eckgriffe skalieren
-   (Seitenverhältnis optional), der Griff über dem Rahmen dreht mit 45°-Rastung
-   (5° Toleranz), das Mausrad skaliert. Die Zahlenfelder bleiben als exakter
-   Fallback. Formen mit fester Tischgeometrie (Wischer, Labyrinth,
-   Flächenfüller) werden über die Layerliste ausgewählt.
-   **Hochladen & starten** legt die Datei als `/patterns/<name>.thr` auf die SD.
-   „Nur hochladen" und „.thr speichern" erzeugen dieselbe Datei ohne Start.
-   Der Studiozustand wird automatisch im Browser gespeichert
-   (`localStorage`, Schlüssel `sandtisch-musterstudio`). Darunter der
-   **Playlist-Editor**: Muster per Checkliste auswählen (mit Filter), Playlist
-   benennen und als `/playlists/<name>.txt` anlegen, vorhandene Playlists starten
-   oder löschen.
+1. **Steuerung** (Start-Tab): die Anzeige (Sandbett mit θ/ρ) trägt oben
+   rechts zwei Icon-Knöpfe: **„i"** öffnet das **Statusblatt** (Datei,
+   Fortschritt, Laufzeit, Feed, LED, SD-Karte) und die **LED-Lampe** den
+   LED-Editor. Das Sandbett selbst zeigt die Stahlkugel auf einer echten
+   Furche: die Spur wird mit dem gemeldeten Fortschritt Stück für Stück
+   gepflügt, statt als Linie darübergelegt zu werden. Darunter sitzt die
+   **Transport-Leiste wie beim
+   Kassettenrecorder**: Pause, Stop, Home, Unlock, Neu laden – nur Symbole in
+   einer Reihe. Die Kachel **Feed** öffnet die Geschwindigkeit
+   (`/sand_feed?mm=…`, wirkt auch mitten im Muster, ohne Flash-Schreiben).
+   Der **Fortschritt** steht nur noch im Player (unten) – er wird zwischen
+   den Abfragen hochgerechnet und läuft dadurch nicht mehr im Sekundentakt
+   ruckelnd.
+2. **Muster**: eine Übersicht mit zwei Kacheln.
+   **Musterstudio** (mit Live-Vorschau des aktuellen Standes) öffnet das
+   Studio als Blatt über die ganze Höhe: Formen kombinieren, verbinden, am
+   Tischrand beschneiden und als `.thr` exportieren. Beim Hochladen entsteht
+   zusätzlich ein 512×512-Vorschaubild auf der SD-Karte (`ST-014`). Jeder
+   Layer hat eine
+   Form (Polygon, Stern, Kreis, Herz, Reuleaux, Rose, Kleeblatt, Netz,
+   Wischer, Kreispacker, Flächenfüller, Flusskacheln, fraktale Linien,
+   Labyrinth, Punkt, Linienzug mit eigener Punkteliste sowie die generativen
+   Sandify-Formen **Voronoi**, **Rauschwellen**, **Vibration (Chladni)**,
+   **Fraktales Spirograph**, **Tessellation Twist** und **V1 Engineering**)
+   und eigene Parameter. Layer lassen sich ein-/ausblenden, kopieren,
+   löschen und **per Ziehen am Griff umsortieren**; die Verbindung zur
+   vorherigen Ebene läuft direkt oder am Tischrand. Position, Größe und
+   Drehung eines Layers werden **direkt in der Vorschau** eingestellt
+   (ziehen, Eckgriffe, Drehgriff) – eigene Zahlenfelder gibt es dafür nicht
+   mehr. Start-/Endpunkt, Tischradius, `rho`-Maximum und Clear-Modus liegen
+   im Einstellungsblatt (Zahnrad oben rechts).
 3. **Einstellungen**: Verbindungsart (Mock/Proxy/Direkte URL), optionales
    API-Passwort, Verbindungstest und Diagnose (Heap, SD, MAC, Firmware).
 
 Über der Navigation bleibt die **Player-Leiste** immer sichtbar (Spotify-Stil):
-Mini-Sandbett, Titel, Playlist/Status, Fortschritt sowie Weiter/Pause/Queue.
+Mini-Sandbett, Titel/Playlist/Status, Fortschritt sowie Weiter/Pause und der
+Knopf **„Was abspielen?“** — er öffnet ein Blatt mit den **Playlists**
+(Cover, Musterzahl) und den **Mustern** der SD-Karte (Raster mit
+Mini-Vorschau). Ein Tippen startet die Playlist bzw. das Muster; hier
+passiert also das Abspielen, während der Muster-Tab nur noch erzeugen und
+verwalten kennt.
 Ein Klick auf das Cover öffnet den **großen Player** mit live gerendertem
 Sandbett-Cover, Fortschritt mit Zeiten, Stop/Pause/Weiter und einer Queue-Ansicht
-mit aktuellem und nächstem Muster. Der Fortschritt wird mit ~1 Hz aus
-`/sand_status` gepollt.
+mit aktuellem und nächstem Muster. Der Status wird mit ~1 Hz aus
+`/sand_status` gepollt; der Fortschritt wird zwischen den Abfragen
+hochgerechnet, damit der Balken nicht springt.
 
 ## Tests und Build
 
 ```bash
-npm run test     # Sandify-Port + Musterstudio (Generatoren, Pipeline, Export, Gesten, Render, neue Formen)
+npm run test     # Sandify-Port + Musterstudio + Sandrelief (Generatoren, Pipeline, Export, Gesten, Render, neue Formen)
 npm run build    # tsc --noEmit + Produktionsbuild nach dist/
 ```
 
@@ -131,7 +138,7 @@ die Muster identisch berechnet werden:
 | Pfad | Inhalt |
 |---|---|
 | `src/api/types.ts` | Typen des HTTP-Vertrags (`docs/PROJEKT.md` 2.2/2.3) |
-| `src/api/TableClient.ts` | `fetch`-Wrapper: Status, Musterliste, Upload, Kommandos |
+| `src/api/TableClient.ts` | `fetch`-Wrapper: Status, Musterliste, Upload (Text und Blob), Kommandos |
 | `src/pattern/geometry.ts` | `subsample`, `toThetaRho` — **portiert aus Sandify** |
 | `src/pattern/thetaRho.ts` | `.thr`-Export — **portiert aus Sandify** |
 | `src/pattern/shapes/wiperSpiral.ts` | Spiral-Algorithmus — **portiert aus Sandify** |
@@ -154,16 +161,29 @@ die Muster identisch berechnet werden:
 | `src/hooks/useStatus.ts` | Polling inkl. Backoff bei 503/lowem Heap |
 | `src/hooks/useTableAction.ts` | Gemeinsame Busy-/Meldungslogik für Tisch-Aktionen |
 | `src/ui/BottomNavigation.tsx` | Untere Tab-Leiste (Design-Port) |
-| `src/ui/SandBed.tsx` | Rundes Sandbett: Vorschau, Spur, Positionskugel |
+| `src/ui/SandBed.tsx` | Rundes Sandbett als Canvas: Kugelfurche, Relief, metallische Kugel, Ersatzspur aus `/sand_status` (`SF-015`, `SF-016`) |
+| `src/ui/SandPreview.tsx` | Gemeinsame statische Sandbett-Vorschau (Canvas-Relief) für Liste, Player, Kachel und Studio (`SF-016`) |
+| `src/ui/previewImage.ts` | Erzeugt das 512×512-Vorschaubild (PNG) für die SD-Karte (`ST-014`) |
+| `src/ui/sandRender.ts` | Höhenfeld, Kugel/Wall, Relief-Schattierung und Stahlkugel — **portiert aus `original-source/sand.html`** (`SF-016`) |
 | `src/ui/PlayerBar.tsx` | Immer sichtbare Player-Leiste mit Fortschritt, Weiter/Pause/Queue |
 | `src/ui/PlayerModal.tsx` | Großer Spotify-Player: Live-Cover, Fortschritt, Queue |
-| `src/ui/PatternTab.tsx` | Muster-Tab: Musterstudio oben, Playlist-Bereich darunter |
+| `src/ui/PatternTab.tsx` | Muster-Tab als Übersicht: Studio- und Playlist-Kachel (`ST-010`) |
 | `src/ui/PatternStudio.tsx` | Musterstudio: Layer, Formparameter, Transformation, Export/Upload (`ST-007`) |
 | `src/ui/StudioPreview.tsx` | Studio-Vorschau mit Layern, Verbindungen, Live-Kugel und Touch-Transformationsrahmen (`ST-006`, `ST-009`) |
-| `src/ui/PlaylistPanel.tsx` | Playlist anlegen/starten/löschen (`.txt` auf der SD) |
+| `src/ui/PlaylistPanel.tsx` | Playlists verwalten: Cover, Bearbeiten, Löschen (`ST-010`) |
+| `src/ui/PlaylistDialog.tsx` | Dialog zum Anlegen und Bearbeiten einer Playlist (`ST-010`) |
+| `src/ui/StartSheet.tsx` | Blatt „Was abspielen?“: Playlists und Muster starten (`ST-013`) |
+| `src/ui/usePlaylistItems.ts` | Inhalt einer Playlist laden (für Cover) (`ST-013`) |
+| `src/ui/PatternThumb.tsx` | Runde Mini-Vorschau eines Musters: SD-Bild zuerst, Relief aus `.thr` als Fallback (`ST-011`, `ST-014`, `SF-016`) |
+| `src/ui/useDragReorder.ts` | Umsortieren per Ziehen (Pointer Events) (`ST-011`) |
+| `src/ui/useInView.ts` | Sichtbarkeit melden (lazy laden) (`ST-011`) |
+| `src/pattern/thrPreview.ts` | `.thr` parsen, Polar-zu-SVG-Rechnung, Ausdünnen und kartesische Punkte für die Vorschau (`SF-014`) |
+| `src/pattern/thumbnails.ts` | Cache der Punktlisten und SD-Vorschaubilder + Ladestrategie für alle Vorschauen (`ST-011`, `ST-014`) |
 | `src/ui/ControlTab.tsx` | Live-Status, Geschwindigkeit, LED-Kachel, Notfall-Knöpfe |
-| `src/ui/LedEditor.tsx` | LED-Farben/Effekte/Helligkeit über `/sand_led` |
-| `src/ui/ledOptions.ts` | Effekt-/Palettenlisten und Farbhilfen |
+| `src/ui/LedEditor.tsx` | LED-Editor: animierte Vorschau, Effekt-/Palettenliste, Regler (`DS-010`) |
+| `src/ui/LedRing.tsx` | Ring aus LEDs (animiert oder Standbild) (`ST-012`) |
+| `src/ui/ledOptions.ts` | Effekt- und Palettenlisten mit Beschreibung und Regler-Bedeutung (`DS-010`) |
+| `src/ui/ledPreview.ts` | Effekt-Rechnung im Browser für die Vorschau (`ST-012`) |
 | `src/ui/SettingsTab.tsx` | Verbindungsarten, API-Passwort, Diagnose |
 | `mock/firmwareMock.ts` | Firmware-Simulation für den Dev-Server (inkl. LEDs/Playlists) |
 
@@ -175,6 +195,14 @@ die Muster identisch berechnet werden:
   Quelle: `original-source/dune-weaver-firmware/API.md`.
 - **`/sand_patterns`:** liefert Pfade **relativ zu `/patterns`**
   (z. B. `"custom/star.thr"`), nicht die vollständigen Pfade.
+- **Dateien holen:** `GET /sd/<pfad>` (z. B. `/sd/patterns/star.thr`) liefert
+  den Inhalt einer Datei von der SD-Karte. Die App holt dort die `.thr` (für
+  das Live-Sandbett und als Vorschau-Fallback) und die kleineren
+  Vorschaubilder unter `/patterns/cached_images/...png`.
+- **Vorschaubilder:** Sie werden beim Upload im Browser als 512×512-PNG
+  gerendert (`previewImage.ts`) und mit demselben Multipart-Vertrag wie Muster
+  abgelegt (`ST-014`). Fehlende Ordner legt die Firmware beim Upload an; ein
+  separates `createdir` ist nicht nötig.
 - **Muster starten:** `$Sand/Run=/patterns/<pfad>` (optional `clear=…`).
 - **Polling:** ~1 Hz, jeder Request eine eigene Verbindung; bei `heap_largest`
   unter 20 KB oder HTTP 503 drosseln (`docs/PROJEKT.md` 2.4).
@@ -196,11 +224,11 @@ die Muster identisch berechnet werden:
 ## Quellenpflicht
 
 Die übernommenen Sandify-Bausteine tragen im Code einen `Quelle:`-Kommentar und
-stehen in `docs/PROJEKT.md`, **Teil C, Abschnitt C6** (`SF-001`–`SF-013`). Das
+stehen in `docs/PROJEKT.md`, **Teil C, Abschnitt C6** (`SF-001`–`SF-016`). Das
 übernommene Oberflächen-Design aus dem eigenen Svelte-Prototyp ist in **C6b**
-(`DS-001`–`DS-010`) belegt, das portierte Musterstudio in **C6c**
-(`ST-001`–`ST-009`). Bei jeder weiteren Portierung gilt dasselbe
-(`AGENTS.md`, Abschnitt 3).
+(`DS-001`–`DS-010`) belegt, das portierte Musterstudio und der neue
+Playlist-Bereich in **C6c** (`ST-001`–`ST-014`). Bei jeder weiteren Portierung
+gilt dasselbe (`AGENTS.md`, Abschnitt 3).
 
 ## Nächste Schritte
 

@@ -84,15 +84,10 @@ export function SettingsTab({
     <section className="tab-panel" aria-labelledby="settings-title">
       <div className="panel">
         <div className="panel-heading">
-          <div>
-            <p className="eyebrow">Verbindung</p>
-            <h2 id="settings-title" className="panel-title">
-              Ziel & Zugang
-            </h2>
-          </div>
-          <span className={`status-pill status-pill--${online ? 'idle' : 'offline'}`}>
-            {online ? 'Online' : 'Offline'}
-          </span>
+          <h2 id="settings-title" className="panel-title">
+            Ziel & Zugang
+          </h2>
+          <span className={`status-dot status-dot--${online ? 'idle' : 'offline'}`} title={online ? 'Online' : 'Offline'} role="status" aria-label={online ? 'Online' : 'Offline'} />
         </div>
 
         <div className="mode-list">
@@ -166,11 +161,13 @@ export function SettingsTab({
 
       <div className="panel">
         <div className="panel-heading">
-          <div>
-            <p className="eyebrow">Diagnose</p>
-            <h2 className="panel-title">Tisch & Firmware</h2>
-          </div>
-          <span className={`status-pill status-pill--${stateTone(state)}`}>{state}</span>
+          <h2 className="panel-title">Tisch & Firmware</h2>
+          <span
+            className={`status-dot status-dot--${stateTone(state)}`}
+            title={state}
+            role="status"
+            aria-label={`Status: ${state}`}
+          />
         </div>
 
         <dl className="facts">
