@@ -110,9 +110,10 @@ public:
 
     // Live control, usable while a pattern is running (unlike the gated
     // $LED/* settings).  key in {effect,palette,color,color2,brightness,
-    // speed,intensity} plus the 'ball' keys.  When idle the value is persisted to NVS; while moving it is
-    // applied in memory only (no flash write) and flushed to NVS on the
-    // return to idle.  Reached from $Sand/Led and /sand_led.
+    // speed,intensity,runeffect,idleeffect} plus the 'ball' keys.  When idle
+    // the value is persisted to NVS; while moving it is applied in memory only
+    // (no flash write) and flushed to NVS on the return to idle.  Reached from
+    // $Sand/Led and /sand_led.
     static Leds* instance() { return _instance; }
     Error        setLive(const std::string& key, const std::string& value);
 
@@ -137,6 +138,11 @@ public:
     // Effective values for status reporting (live override or persisted).
     const char*  liveEffect() { return _live_effect.empty() ? nullptr : _live_effect.c_str(); }
     int          liveBrightness() { return _live_bright.empty() ? -1 : atoi(_live_bright.c_str()); }
+    // Live gesetzte Zustands-Hooks (Run/Idle), damit /sand_settings den
+    // wirksamen Wert meldet, nicht nur den in NVS gespeicherten.
+    // Original: original-source/dune-weaver-firmware/FluidNC/src/Leds.h
+    const char*  liveRunEffect() { return _live_run_effect.empty() ? nullptr : _live_run_effect.c_str(); }
+    const char*  liveIdleEffect() { return _live_idle_effect.empty() ? nullptr : _live_idle_effect.c_str(); }
     // Tatsaechlich angezeigte Helligkeit (0..255): Poti > Live-Vorgabe >
     // $LED/Brightness. Wird von /sand_status gemeldet, damit die Web-App den
     // real wirksamen Wert anzeigen kann.
@@ -296,6 +302,9 @@ private:
     // persisted setting is used.  Set while moving, flushed to NVS at idle.
     static Leds* _instance;
     std::string  _live_effect, _live_palette, _live_color, _live_color2, _live_bright, _live_speed, _live_intensity;
+    // Live-Hooks: gelten nur bis zur Rueckkehr in den Leerlauf (dann NVS).
+    // Original: original-source/dune-weaver-firmware/FluidNC/src/Leds.cpp
+    std::string  _live_run_effect, _live_idle_effect;
     bool         _quiet_off = false;  // Still Sands: force strip off (in-memory, highest priority)
     volatile int _pot_bright = -1;    // Poti-Helligkeit (AnalogControls), -1 = aus; 32-Bit-Zugriff ist atomar
     std::string  _live_direction, _live_align, _live_ballsize, _live_ballbg, _live_ballbright, _live_ballbgbright;

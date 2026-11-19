@@ -148,14 +148,14 @@ Effective speed = base feed (`feed`) × `feed_override`/100; both are in `/sand_
 More `ball` settings: `$LED/Color`=blob colour · `$LED/BallBright=0..255`=blob brightness · `$LED/Color2`=solid background colour · `$LED/BallBg=<effect>`=background sub-effect (`static`=solid Color2, `off`=black, or any effect name like `rainbow`/`fire`/`plasma` rendered behind the blob) · `$LED/BallBgBright=0..255`=background brightness · `$LED/Speed`=tracking smoothness (low=smoother/laggier, high=snappier). Motion is sub-pixel/anti-aliased; master `$LED/Brightness` still scales the whole strip.
 Effect names: `off static rainbow breathe colorloop theater scan running sine gradient sinelon twinkle sparkle fire candle meteor bouncing wipe dualscan juggle multicomet glitter dissolve ripple drip lightning fireworks plasma heartbeat strobe police chase railway pacifica aurora pride colorwaves bpm ball`
 Palette names: `rainbow ocean lava forest party cloud heat sunset`
-Live LED keys (`/sand_led?…` or `$Sand/Led=`): `effect palette color color2 brightness speed intensity direction align size bg fgbright bgbright` (`bg`=ball background sub-effect, `fgbright`=blob brightness, `bgbright`=background brightness)
+Live LED keys (`/sand_led?…` or `$Sand/Led=`): `effect palette color color2 brightness speed intensity runeffect idleeffect direction align size bg fgbright bgbright` (`runeffect`/`idleeffect` = state hooks, same values as `$LED/RunEffect`/`$LED/IdleEffect`; `bg`=ball background sub-effect, `fgbright`=blob brightness, `bgbright`=background brightness)
 
 The `$LED/*` settings are idle-gated, and since v0.1.18-rc3 also accepted while the
 table is PAUSED (`Hold`) — see "Settings and the machine state" below. For live
 control during a pattern use:
 | Command | Notes |
 |---------|-------|
-| `/sand_led?effect=&palette=&color=&color2=&brightness=&speed=&intensity=` | HTTP; any subset of keys; applies in-memory live, persisted to NVS on return to idle |
+| `/sand_led?effect=&palette=&color=&color2=&brightness=&speed=&intensity=&runeffect=&idleeffect=` | HTTP; any subset of keys; applies in-memory live, persisted to NVS on return to idle. `runeffect`/`idleeffect` accept `none` or an effect name and are also reported by `/sand_settings` |
 | `$Sand/Led=<key>=<val> [<key>=<val> ...]` | command form, not idle-gated; same behavior |
 `/sand_status` `led` reflects the live value during a run.
 
@@ -164,9 +164,11 @@ the effect (`$Sand/Led=effect=…`, `/sand_led?effect=…` or `$LED/Effect=…`)
 the hook for the current machine state until the table next starts or stops moving —
 otherwise `$LED/IdleEffect=off` makes every "turn the LEDs on" a silent no-op at an
 idle table (the setting is written and the hook keeps the strip dark). Clearing a hook
-(`=none`) takes effect immediately. `led.active` in `/sand_status` always names the
-effect actually being rendered, and `led.override` names what is holding it apart from
-`led.effect`, so a client never has to infer it.
+(`=none`) takes effect immediately. A hook changed through `/sand_led?runeffect=…`
+or `?idleeffect=…` is reported by `/sand_settings` with its effective (RAM) value
+before it is flushed to NVS on the return to idle. `led.active` in `/sand_status`
+always names the effect actually being rendered, and `led.override` names what is
+holding it apart from `led.effect`, so a client never has to infer it.
 
 ### Playlist / quiet-hours settings (NVS)
 `$Playlist/Mode=single|loop` · `$Playlist/Shuffle=ON|OFF` · `$Playlist/PauseTime=<sec>` ·

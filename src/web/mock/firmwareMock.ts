@@ -124,6 +124,14 @@ function createState(): MockState {
       'LED/Brightness': '40',
       'LED/Speed': '50',
       'LED/Intensity': '128',
+      'LED/RunEffect': 'none',
+      'LED/IdleEffect': 'none',
+      'LED/Direction': 'cw',
+      'LED/Align': '0',
+      'LED/BallSize': '8',
+      'LED/BallBg': 'off',
+      'LED/BallBright': '200',
+      'LED/BallBgBright': '40',
       'Playlist/Mode': 'sequential',
       'Playlist/Shuffle': '0',
     },
@@ -285,10 +293,19 @@ function buildStatus(state: MockState) {
   const ledEffect = state.settings['LED/Effect'] ?? 'rainbow'
   const ledBrightness = Number(state.settings['LED/Brightness'] ?? 40)
   const nextItem = state.playlistItems[state.playlistIndex + 1] ?? ''
+  // Wie die Firmware: der passende Zustands-Hook ueberstimmt den manuellen
+  // Effekt, solange er nicht auf "none" steht.
+  const machineState = state.paused ? 'Hold:0' : state.running ? STATUS_RUN : STATUS_IDLE
+  const runHook = state.settings['LED/RunEffect'] ?? 'none'
+  const idleHook = state.settings['LED/IdleEffect'] ?? 'none'
+  // Hold zaehlt in der Firmware zur Idle-Kategorie (LedHook: Idle/Hold).
+  const idleCategory = !state.running || state.paused
+  const hookActive = idleCategory ? idleHook : runHook
+  const override = hookActive !== 'none' ? (idleCategory ? 'idle' : 'run') : undefined
 
   return {
     // Wie die echte Firmware (Report.cpp, state_name()): Hold mit Detailbit.
-    state: state.paused ? 'Hold:0' : state.running ? STATUS_RUN : STATUS_IDLE,
+    state: machineState,
     kinematics: 'ThetaRho',
     theta: progress * Math.PI * 40,
     rho: progress,
@@ -312,9 +329,10 @@ function buildStatus(state: MockState) {
     },
     led: {
       effect: ledEffect,
-      active: ledEffect,
+      active: hookActive !== 'none' ? hookActive : ledEffect,
       brightness: Number.isFinite(ledBrightness) ? ledBrightness : 40,
       rgbw: false,
+      ...(override ? { override } : {}),
     },
     sd_ok: true,
     last_reset: 'power_on',
@@ -418,6 +436,15 @@ function stopAll(state: MockState) {
   state.playlistLast = ''
 }
 
+/** Effekt-IDs der Firmware (nur fuer die Mock-Validierung der Hooks). */
+const MOCK_LED_EFFECTS = new Set([
+  'off', 'static', 'rainbow', 'breathe', 'colorloop', 'theater', 'scan', 'running', 'sine',
+  'gradient', 'sinelon', 'twinkle', 'sparkle', 'fire', 'candle', 'meteor', 'bouncing',
+  'wipe', 'dualscan', 'juggle', 'multicomet', 'glitter', 'dissolve', 'ripple', 'drip',
+  'lightning', 'fireworks', 'plasma', 'heartbeat', 'strobe', 'police', 'chase', 'railway',
+  'pacifica', 'aurora', 'pride', 'colorwaves', 'bpm', 'ball',
+])
+
 /** `/sand_led`-Query auf die gespeicherten `LED/...`-Schluessel abbilden. */
 const LED_SETTING_KEYS: Record<string, string> = {
   effect: 'LED/Effect',
@@ -427,6 +454,8 @@ const LED_SETTING_KEYS: Record<string, string> = {
   brightness: 'LED/Brightness',
   speed: 'LED/Speed',
   intensity: 'LED/Intensity',
+  runeffect: 'LED/RunEffect',
+  idleeffect: 'LED/IdleEffect',
   direction: 'LED/Direction',
   align: 'LED/Align',
   size: 'LED/BallSize',
@@ -526,6 +555,12 @@ function createHandler() {
             return
           }
           state.settings[settingKey] = String(Math.round(numeric))
+        } else if (param === 'runeffect' || param === 'idleeffect' || param === 'bg') {
+          if (value !== 'none' && !MOCK_LED_EFFECTS.has(value)) {
+            sendText(res, 400, `rejected: ${param}`)
+            return
+          }
+          state.settings[settingKey] = value
         } else {
           state.settings[settingKey] = value
         }
@@ -533,7 +568,7 @@ function createHandler() {
       }
 
       if (applied.length === 0) {
-        sendText(res, 400, 'no LED args (effect|palette|color|color2|brightness|speed|intensity)')
+        sendText(res, 400, 'no LED args (effect|palette|color|color2|brightness|speed|intensity|runeffect|idleeffect)')
         return
       }
       sendText(res, 200, 'ok')

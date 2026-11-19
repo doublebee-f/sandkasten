@@ -591,6 +591,27 @@ std::string SandApi::settingsJson() {
             kv.emplace_back(k, v);
         }
     }
+    // Der LED-Editor setzt Run/Idle-Hooks ueber /sand_led auch mitten im
+    // Muster. Dann muss /sand_settings den wirksamen RAM-Wert melden, nicht den
+    // alteren NVS-Wert, sonst springt die Anzeige nach dem naechsten Laden zurueck.
+    // Original: original-source/dune-weaver-firmware/FluidNC/src/SandApi.cpp
+    if (Leds* leds = Leds::instance()) {
+        auto overrideValue = [&kv](const char* key, const char* value) {
+            for (auto& entry : kv) {
+                if (entry.first == key) {
+                    entry.second = value;
+                    return;
+                }
+            }
+            kv.emplace_back(key, value);
+        };
+        if (const char* v = leds->liveRunEffect()) {
+            overrideValue("LED/RunEffect", v);
+        }
+        if (const char* v = leds->liveIdleEffect()) {
+            overrideValue("LED/IdleEffect", v);
+        }
+    }
     return SandStatus::encode_object(kv);
 }
 

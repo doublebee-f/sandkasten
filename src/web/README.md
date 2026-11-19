@@ -84,6 +84,16 @@ Die App hat drei Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
    Der **Fortschritt** steht nur noch im Player (unten) – er wird zwischen
    den Abfragen hochgerechnet und läuft dadurch nicht mehr im Sekundentakt
    ruckelnd.
+
+Der **LED-Editor** startet kompakt mit der aktuellen Auswahl und einer
+animierten Ringvorschau. Über **„Effekte & Paletten durchsuchen"** öffnet sich
+ein eigenes Modal: dort stehen alle Effekte und Paletten, die Liste zeigt
+Standbilder, und ein einziger großer Ring animiert die gerade angetippte
+Vorschau. Zwei Karten zeigen **„Während des Spiels"** und **„Im Leerlauf"**;
+das **„i"** oben rechts öffnet die Feineinstellungen mit diesen Hooks und den
+Kugel-Parametern. Alle Werte gehen live über `/sand_led`, also ohne
+Flash-Schreiben und auch mitten im Muster.
+
 2. **Muster**: eine Übersicht mit zwei Kacheln.
    **Musterstudio** (mit Live-Vorschau des aktuellen Standes) öffnet das
    Studio als Blatt über die ganze Höhe: Formen kombinieren, verbinden, am
@@ -187,9 +197,9 @@ die Muster identisch berechnet werden:
 | `src/pattern/thrPreview.ts` | `.thr` parsen, Polar-zu-SVG-Rechnung, Ausdünnen und kartesische Punkte für die Vorschau (`SF-014`) |
 | `src/pattern/thumbnails.ts` | Cache der Punktlisten und SD-Vorschaubilder + Ladestrategie für alle Vorschauen (`ST-011`, `ST-014`) |
 | `src/ui/ControlTab.tsx` | Live-Status, Geschwindigkeit, LED-Kachel, Notfall-Knöpfe |
-| `src/ui/LedEditor.tsx` | LED-Editor: animierte Vorschau, Effekt-/Palettenliste, Regler (`DS-010`) |
+| `src/ui/LedEditor.tsx` | LED-Editor: kompakte Auswahl, Browse-Modal mit animierter Vorschau, Hooks und Kugel-Details (`DS-010`, `ST-015`) |
 | `src/ui/LedRing.tsx` | Ring aus LEDs (animiert oder Standbild) (`ST-012`) |
-| `src/ui/ledOptions.ts` | Effekt- und Palettenlisten mit Beschreibung und Regler-Bedeutung (`DS-010`) |
+| `src/ui/ledOptions.ts` | Effekt-, Paletten- und Hook-Optionen mit Beschreibung und Regler-Bedeutung (`DS-010`, `ST-015`) |
 | `src/ui/ledPreview.ts` | Effekt-Rechnung im Browser für die Vorschau (`ST-012`) |
 | `src/ui/SettingsTab.tsx` | Verbindungsarten, API-Passwort, Diagnose |
 | `mock/firmwareMock.ts` | Firmware-Simulation für den Dev-Server (inkl. LEDs/Playlists) |
@@ -219,6 +229,8 @@ die Muster identisch berechnet werden:
   skaliert stattdessen den Override; `d=up|down|reset` schaltet grob.
 - **`/sand_led`** kennt keinen `power`-Parameter; „aus" ist `effect=off`. Farben
   gehen als `RRGGBB` ohne `#` (z. B. `color=FFB060`), Zahlen als 0..255.
+  Die Hooks laufen über `runeffect=…` und `idleeffect=…` (`none` oder ein
+  Effektname) und erscheinen auch in `/sand_settings` mit dem wirksamen Wert.
 - **Playlists:** Datei `/playlists/<name>.txt`, eine Musterzeile pro Eintrag
   (`/patterns/x.thr`); `#`-Kommentare und Leerzeilen werden ignoriert, ein
   fehlender führender `/` wird ergänzt. Start mit `$Playlist/Run=<name>` (`.txt`
@@ -233,15 +245,17 @@ die Muster identisch berechnet werden:
 Die übernommenen Sandify-Bausteine tragen im Code einen `Quelle:`-Kommentar und
 stehen in `docs/PROJEKT.md`, **Teil C, Abschnitt C6** (`SF-001`–`SF-016`). Das
 übernommene Oberflächen-Design aus dem eigenen Svelte-Prototyp ist in **C6b**
-(`DS-001`–`DS-010`) belegt, das portierte Musterstudio und der neue
-Playlist-Bereich in **C6c** (`ST-001`–`ST-014`). Bei jeder weiteren Portierung
-gilt dasselbe (`AGENTS.md`, Abschnitt 3).
+(`DS-001`–`DS-010`) belegt, das portierte Musterstudio, der neue
+Playlist-Bereich und die LED-Browse-Oberfläche in **C6c**
+(`ST-001`–`ST-015`). Bei jeder weiteren Portierung gilt dasselbe
+(`AGENTS.md`, Abschnitt 3).
 
 ## Nächste Schritte
 
 - **M2:** Musterbibliothek (Liste + Löschen), Presets für Studio-Layer,
   Playlist-Pause/Shuffle-Einstellungen in der Oberfläche.
-- **M3:** OTA, optionales API-Passwort, LED-Effekt-Presets je Zustand
-  (`LED/RunEffect`/`LED/IdleEffect`).
+- **M3:** OTA und optionales API-Passwort. Die LED-Hooks
+  (`LED/RunEffect`/`LED/IdleEffect`) sind bereits in Firmware und Editor
+  umgesetzt.
 - **Sobald das Board da ist:** Proxy-Modus gegen `config.yaml` testen, Upload +
   `Run` auf der echten SD-Karte, `state = Idle` als Abschlusskriterium.

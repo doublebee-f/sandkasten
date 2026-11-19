@@ -1574,6 +1574,8 @@ namespace WebUI {
 
     // Sand-table UI: live LED control (works mid-pattern, no flash write).
     //   /sand_led?effect=fire&palette=ocean&brightness=120&color=FF0000&speed=80
+    // Erweitert um die Zustands-Hooks `runeffect`/`idleeffect` fuer den LED-Editor.
+    // Original: original-source/dune-weaver-firmware/FluidNC/src/WebUI/WebServer.cpp
     void Web_Server::handleSandLed() {
         if (!requireSandKey()) {
             return;
@@ -1585,8 +1587,8 @@ namespace WebUI {
             return;
         }
         static const char* const keys[] = { "effect", "palette",  "color",  "color2",   "brightness", "speed",
-                                            "intensity", "direction", "align", "size",  "bg",
-                                            "fgbright",  "bgbright" };
+                                            "intensity", "runeffect", "idleeffect", "direction", "align",
+                                            "size", "bg", "fgbright", "bgbright" };
         std::string              rejected;
         int                      applied = 0;
         for (const char* k : keys) {
@@ -1602,7 +1604,7 @@ namespace WebUI {
         if (!rejected.empty()) {
             _webserver->send(400, "text/plain", ("rejected: " + rejected).c_str());
         } else if (applied == 0) {
-            _webserver->send(400, "text/plain", "no LED args (effect|palette|color|color2|brightness|speed|intensity)");
+            _webserver->send(400, "text/plain", "no LED args (effect|palette|color|color2|brightness|speed|intensity|runeffect|idleeffect)");
         } else {
             _webserver->send(200, "text/plain", "ok");
         }

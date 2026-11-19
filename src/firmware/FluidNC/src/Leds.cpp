@@ -441,6 +441,20 @@ Error Leds::setLive(const std::string& key, const std::string& value) {
             return _intensity->setStringValue(value);
         }
         _live_intensity = value;
+    } else if (key == "runeffect" || key == "idleeffect") {
+        // Zustands-Hooks live setzen (gleiche Regel wie alle anderen
+        // /sand_led-Keys): im Leerlauf nach NVS, waehrend des Laufs nur im RAM.
+        // `none` ist ein gueltiger Wert und schaltet den Hook ab.
+        // Original: original-source/dune-weaver-firmware/FluidNC/src/Leds.cpp
+        if (enumId(ledHookEffects, value, -1) < 0) {
+            return Error::InvalidStatement;
+        }
+        EnumSetting* setting = (key[0] == 'r') ? _run_effect : _idle_effect;
+        std::string& live    = (key[0] == 'r') ? _live_run_effect : _live_idle_effect;
+        if (idle) {
+            return setting->setStringValue(value);
+        }
+        live = value;
     } else if (key == "direction") {
         if (enumId(ledDirections, value, -1) < 0) {
             return Error::InvalidStatement;  // expects cw|ccw
@@ -526,6 +540,17 @@ void Leds::flushLive() {
     if (!_live_intensity.empty()) {
         _intensity->setStringValue(_live_intensity);
         _live_intensity.clear();
+    }
+    // Live-Hooks werden beim Wechsel zurueck in den Leerlauf ebenfalls
+    // persistent, damit die App-Anwahl nach einem Neustart erhalten bleibt.
+    // Original: original-source/dune-weaver-firmware/FluidNC/src/Leds.cpp
+    if (!_live_run_effect.empty()) {
+        _run_effect->setStringValue(_live_run_effect);
+        _live_run_effect.clear();
+    }
+    if (!_live_idle_effect.empty()) {
+        _idle_effect->setStringValue(_live_idle_effect);
+        _live_idle_effect.clear();
     }
     if (!_live_direction.empty()) {
         _direction->setStringValue(_live_direction);
@@ -1359,9 +1384,20 @@ bool Leds::commit(uint8_t brightness) {
 }
 
 // The state hook in force, or -1 for none.  Suppressed while the user's own
-// effect choice stands for this state category (see LedHook).
+// effect choice stands for this state category (see LedHook).  A live hook set
+// through /sand_led wins over the persisted setting until flushLive().
+// Original: original-source/dune-weaver-firmware/FluidNC/src/Leds.cpp
 int Leds::hookEffect() {
-    return _hook.effect(_run_effect ? _run_effect->get() : -1, _idle_effect ? _idle_effect->get() : -1);
+    auto hookId = [](const std::string& live, EnumSetting* setting) -> int {
+        if (!live.empty()) {
+            int id = enumId(ledHookEffects, live, -1);
+            // "none" has id 255; EnumSetting stores it as int8_t -1.  Keep the
+            // same representation here so LedHook sees "no override".
+            return id == EFFECT_NONE ? -1 : id;
+        }
+        return setting ? setting->get() : -1;
+    };
+    return _hook.effect(hookId(_live_run_effect, _run_effect), hookId(_live_idle_effect, _idle_effect));
 }
 
 // Still Sands quiet-off wins over everything; then the live override beats the

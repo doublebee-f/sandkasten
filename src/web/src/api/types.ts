@@ -67,6 +67,10 @@ export interface LedParams {
   speed?: number
   /** 0..255 */
   intensity?: number
+  /** Zustands-Hook waehrend Run/Jog/Home: `none` oder ein Effektname. */
+  runeffect?: string
+  /** Zustands-Hook waehrend Idle/Hold: `none` oder ein Effektname. */
+  idleeffect?: string
   direction?: number | string
   align?: string
   size?: number

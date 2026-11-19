@@ -358,6 +358,9 @@ curl "$B/command?plain=\$LED/RunEffect=fire"     # while Run/Jog/Home
 curl "$B/command?plain=\$LED/IdleEffect=breathe" # while Idle/Hold
 #   values: none | <any effect name from the table above>
 curl "$B/command?plain=\$LED/IdleEffect=none"    # stop overriding while idle
+# Live aus der Web-App (auch mitten im Muster, ohne Flash-Schreiben):
+curl "$B/sand_led?runeffect=fire&idleeffect=breathe"
+curl "$B/sand_led?idleeffect=none"
 ```
 
 A hook set to `off` keeps the strip dark for as long as the table is in that state —
@@ -372,6 +375,9 @@ curl -s "$B/sand_status" | python3 -c 'import json,sys; d=json.load(sys.stdin)["
 #   active  = what the strip is really showing
 #   override= "idle"/"run" (a state hook) or "quiet" (Still Sands); absent = nothing
 curl -s "$B/sand_settings" | grep -i 'LED/IdleEffect\|LED/RunEffect\|Sands/'
+#   meldet den wirksamen Hook-Wert: eine per /sand_led gesetzte Live-Anwahl
+#   erscheint hier sofort, auch bevor sie beim Wechsel in den Leerlauf nach NVS
+#   geschrieben wird.
 ```
 
 ---

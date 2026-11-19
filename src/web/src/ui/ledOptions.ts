@@ -362,6 +362,24 @@ export function findEffect(id: string): LedEffect {
 }
 
 /**
+ * Auswahl fuer die Zustands-Hooks (`$LED/RunEffect`, `$LED/IdleEffect`).
+ *
+ * Quelle: original-source/dune-weaver/frontend/src/pages/LEDPage.tsx
+ *         ("While Playing" / "When Idle"), src/firmware/FluidNC/src/Leds.h
+ *         (`EFFECT_NONE` = kein Hook). `none` heisst hier: der manuelle Effekt
+ *         bleibt in diesem Zustand maßgeblich.
+ */
+export const LED_HOOK_OPTIONS: LedOption[] = [
+  { id: 'none', label: 'Kein Wechsel (manuell)' },
+  ...LED_EFFECTS.map((effect) => ({ id: effect.id, label: effect.label })),
+]
+
+/** Anzeigename eines Hook-Werts; unbekannte IDs bleiben sichtbar. */
+export function hookEffectLabel(id: string): string {
+  return LED_HOOK_OPTIONS.find((option) => option.id === id)?.label ?? id
+}
+
+/**
  * Anzeigename eines Effekts.
  *
  * Kennt die App den Effekt nicht (z. B. eine neuere Firmware), wird die

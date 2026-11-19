@@ -5,8 +5,22 @@
 // Wirkung. Und die Vorschau darf nie NaN erzeugen, sonst bleibt der Ring
 // schwarz.
 
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { LED_EFFECTS, LED_PALETTES, effectLabel, findEffect, findPalette, normalizeHex } from '../ledOptions'
+import type { TableClient } from '../../api/TableClient'
+import type { SandStatus } from '../../api/types'
+import { LedEditor } from '../LedEditor'
+import {
+  LED_EFFECTS,
+  LED_HOOK_OPTIONS,
+  LED_PALETTES,
+  effectLabel,
+  findEffect,
+  findPalette,
+  hookEffectLabel,
+  normalizeHex,
+} from '../ledOptions'
 import { effectSnapshot, hexToRgb, ledColor, ledColors, paletteSample } from '../ledPreview'
 
 /** Effekt-IDs laut Firmware (src/firmware/FluidNC/src/Leds.h). */
@@ -28,6 +42,14 @@ describe('LED-Optionen', () => {
 
   it('bietet genau die Paletten der Firmware', () => {
     expect(LED_PALETTES.map((palette) => palette.id)).toEqual(FIRMWARE_PALETTES)
+  })
+
+  it('bietet fuer die Zustands-Hooks "none" und alle Effekte', () => {
+    expect(LED_HOOK_OPTIONS[0]).toEqual({ id: 'none', label: 'Kein Wechsel (manuell)' })
+    expect(LED_HOOK_OPTIONS.slice(1).map((option) => option.id)).toEqual(FIRMWARE_EFFECTS)
+    expect(hookEffectLabel('none')).toBe('Kein Wechsel (manuell)')
+    expect(hookEffectLabel('fire')).toBe('Feuer')
+    expect(hookEffectLabel('unbekannt')).toBe('unbekannt')
   })
 
   it('beschreibt jeden Effekt und vergibt eindeutige IDs', () => {
@@ -146,5 +168,38 @@ describe('LED-Vorschau', () => {
       expect(snapshot).toHaveLength(16)
       expect(snapshot.every((value) => /^rgb\(\d+, \d+, \d+\)$/.test(value))).toBe(true)
     }
+  })
+})
+
+describe('LED-Editor-Oberflaeche', () => {
+  const client = {
+    settings: async () => ({
+      'LED/Effect': 'rainbow',
+      'LED/Palette': 'ocean',
+      'LED/RunEffect': 'none',
+      'LED/IdleEffect': 'off',
+      'LED/Brightness': '80',
+    }),
+    setLed: async () => 'ok',
+  } as unknown as TableClient
+
+  const status = {
+    state: 'Idle',
+    led: { effect: 'rainbow', active: 'off', brightness: 80, rgbw: false, override: 'idle' },
+  } as unknown as SandStatus
+
+  it('zeigt nur die aktuelle Auswahl und die beiden Zustands-Modi', () => {
+    const html = renderToString(createElement(LedEditor, { client, status, onClose: () => {}, onChanged: () => {} }))
+    expect(html).toContain('Aktuell')
+    expect(html).toContain('Regenbogen')
+    expect(html).toContain('Während des Spiels')
+    expect(html).toContain('Im Leerlauf')
+    expect(html).toContain('Effekte &amp; Paletten durchsuchen')
+    expect(html).toContain('Feineinstellungen anzeigen')
+    expect(html).toContain('Leerlauf-Hook aktiv')
+    // Die alten Listen und das Browse-Modal bleiben bis zum Oeffnen verborgen.
+    expect(html).not.toContain('led-effect-list')
+    expect(html).not.toContain('led-browse__list')
+    expect(html).not.toContain('led-details__group')
   })
 })
