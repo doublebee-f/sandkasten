@@ -2087,11 +2087,30 @@ code {
 }
 
 .player-cover-large {
+  display: flex;
+  justify-content: center;
   border: 1px solid var(--line);
   border-radius: 1.75rem;
   background: #09090b;
   padding: 14px;
   box-shadow: 0 1.5rem 3rem rgba(0, 0, 0, 0.35);
+}
+
+/* Das grosse Player-Cover ist dasselbe Vorschaubild wie in der Liste, nur
+   groesser. Die Groesse kommt aus CSS statt aus einem festen `size`-Prop. */
+.player-cover-large__thumb,
+.player-cover-large__empty {
+  width: 100%;
+  max-width: 22rem;
+  aspect-ratio: 1;
+  height: auto;
+  border-radius: 999px;
+  box-shadow: 0 0 70px rgba(255, 255, 255, 0.04);
+}
+
+.player-cover-large__empty {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: #1a1a1a;
 }
 
 .player-modal__meta {
@@ -2706,4 +2725,40 @@ code {
 
 .studio-point .field input[type='number'] {
   padding: 0.45rem 0.5rem;
+}
+
+/* --- Sand-Optik (nur Vorschau) ---------------------------------------- */
+
+.sand-setting {
+  padding: 0.6rem 0 0.2rem;
+  border-top: 1px solid var(--line);
+}
+
+.sand-setting__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sand-setting__row > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sand-setting__row strong {
+  font-size: 0.9rem;
+}
+
+.sand-setting__row small {
+  color: var(--dim);
+  font-size: 0.7rem;
+}
+
+.sand-setting__value {
+  flex: none;
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }

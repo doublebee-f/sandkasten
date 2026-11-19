@@ -17,6 +17,7 @@ import {
   stampBall,
   thrPointAt,
 } from '../sandRender'
+import { resetSandStyle, setSandStyle } from '../sandStyle'
 
 describe('sandPoint', () => {
   it('legt theta = 0 nach oben (Firmware-Konvention)', () => {
@@ -102,6 +103,37 @@ describe('Sand-Hoehenfeld', () => {
     // Der Wall liegt ober- und unterhalb der Linie.
     expect(field.height[35 * 64 + 32]).toBeGreaterThan(0.5)
     expect(field.height[28 * 64 + 32]).toBeGreaterThan(0.5)
+  })
+
+  it('saettigt den Wall nicht, wenn die Kugel lange auf einer Stelle bleibt', () => {
+    const field = createSandField(48)
+    const center = 24.5 / 48
+    for (let index = 0; index < 120; index++) {
+      stampBall(field, center, center, 0.05)
+    }
+
+    // Frueher wurde der Wall bei jedem Stempel addiert und lief gegen 1 -
+    // bei langsamen Musterstellen entstand so ein hellgrauer Klecks.
+    const maximum = Math.max(...field.height)
+    expect(maximum).toBeGreaterThan(0.55)
+    expect(maximum).toBeLessThan(0.7)
+  })
+
+  it('laesst den Wall ueber die Sand-Optik einstellen', () => {
+    resetSandStyle()
+    const center = 24.5 / 48
+    const field = createSandField(48)
+    stampBall(field, center, center, 0.05)
+    const baseline = Math.max(...field.height)
+
+    try {
+      setSandStyle({ rimHeight: 0.16 })
+      const taller = createSandField(48)
+      stampBall(taller, center, center, 0.05)
+      expect(Math.max(...taller.height)).toBeGreaterThan(baseline + 0.02)
+    } finally {
+      resetSandStyle()
+    }
   })
 
   it('ebnet das Feld beim Zuruecksetzen wieder ein', () => {

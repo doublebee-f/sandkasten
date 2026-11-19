@@ -31,11 +31,13 @@ interface PatternThumbProps {
   path: string
   /** Bildbeschriftung fuer Screenreader. */
   label?: string
-  /** Kantenlaenge in CSS-Pixeln. */
+  /** Kantenlaenge in CSS-Pixeln; ohne Wert bestimmt CSS die Groesse. */
   size?: number
+  /** Zusaetzliche Klasse, z. B. fuer die grosse Player-Kachel. */
+  className?: string
 }
 
-export function PatternThumb({ client, path, label, size = 64 }: PatternThumbProps) {
+export function PatternThumb({ client, path, label, size, className }: PatternThumbProps) {
   const key = thumbnailKey(path)
   const [ref, visible] = useInView<HTMLDivElement>()
   const [points, setPoints] = useState<ThrPolarPoint[] | undefined>(() => getPatternPoints(key))
@@ -128,7 +130,12 @@ export function PatternThumb({ client, path, label, size = 64 }: PatternThumbPro
   const loading = !imageChecked || Boolean(!image && !points && !failed)
 
   return (
-    <div ref={ref} className="thumb" style={{ width: size, height: size }} aria-hidden={label ? undefined : true}>
+    <div
+      ref={ref}
+      className={className ? `thumb ${className}` : 'thumb'}
+      style={size === undefined ? undefined : { width: size, height: size }}
+      aria-hidden={label ? undefined : true}
+    >
       {image ? (
         <img className="thumb__image" src={image} alt={label ?? ''} draggable={false} />
       ) : (

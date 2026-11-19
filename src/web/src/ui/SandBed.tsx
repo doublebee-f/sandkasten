@@ -19,9 +19,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
+import { useSandStyle } from '../hooks/useSandStyle'
 import { getPatternPoints, loadPatternPoints, subscribeThumbnails, thumbnailKey } from '../pattern/thumbnails'
 import type { ThrPolarPoint } from '../pattern/thrPreview'
 import {
+  ballPixelRadius,
   createSandField,
   drawSteelBall,
   fieldResolution,
@@ -107,6 +109,9 @@ export function SandBed({
   const runRef = useRef(running)
   /** Letzter gemeldeter Fortschritt, solange eine Datei läuft. */
   const lastProgressRef = useRef<number | null>(null)
+  /** Optik, zu der das aktuelle Hohenfeld gehoert. */
+  const sandStyle = useSandStyle()
+  const sandStyleRef = useRef(sandStyle)
 
   const [size, setSize] = useState(0)
   const [points, setPoints] = useState<ThrPolarPoint[]>([])
@@ -281,6 +286,12 @@ export function SandBed({
     const n = fieldResolution(pixel)
     let field = fieldRef.current
     let reset = false
+    // Ein Regler wurde bewegt: die bisherige Furche gehoert zur alten Optik
+    // und wird mit den neuen Werten neu gezeichnet.
+    if (sandStyleRef.current !== sandStyle) {
+      sandStyleRef.current = sandStyle
+      reset = true
+    }
     if (!field || field.n !== n) {
       field = createSandField(n)
       fieldRef.current = field
@@ -385,7 +396,7 @@ export function SandBed({
       }
 
       if (position) {
-        drawSteelBall(ctx, position.x * pixel, position.y * pixel, Math.max(2.5, pixel * 0.014))
+        drawSteelBall(ctx, position.x * pixel, position.y * pixel, ballPixelRadius(pixel))
       }
     }
 
@@ -434,7 +445,7 @@ export function SandBed({
         rafRef.current = null
       }
     }
-  }, [size, points, progress, finishedProgress, filename, displayFile, trail, theta, rho, running, held])
+  }, [size, points, progress, finishedProgress, filename, displayFile, trail, theta, rho, running, held, sandStyle])
 
   return (
     <div

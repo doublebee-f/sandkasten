@@ -16,12 +16,16 @@
 //   - keine globale Rueckfederung: eine Furche bleibt bis zum Clear-Muster,
 //   - Aufloesung richtet sich nach der Canvas-Groesse,
 //   - die Spur wird aus dem echten `/sand_status`-Fortschritt gezogen statt
-//     aus einer erfundenen Uhr.
+//     aus einer erfundenen Uhr,
+//   - die Formwerte sind ueber `ui/sandStyle.ts` einstellbar (Eigenentwicklung).
+//     Der Wall wird dabei auf einen Zielwert statt additiv aufgebaut, damit
+//     langsame Musterstellen keine grauen Kleckse erzeugen.
 //
 // Die reinen Rechenfunktionen sind absichtlich ohne DOM, damit sie in
 // `vitest` ohne Browser geprueft werden koennen.
 
 import type { ThrPolarPoint } from '../pattern/thrPreview'
+import { getSandStyle } from './sandStyle'
 
 /** Radius der Sandflaeche im Verhaeltnis zur halben Canvas-Breite. */
 export const SAND_BED_SCALE = 0.9
@@ -30,14 +34,6 @@ export const SAND_OUTER = '#1a1a1a'
 
 /** Hoehe der ebenen Sandflaeche (0 = tiefe Furche, 1 = hoher Wall). */
 const BASE_HEIGHT = 0.5
-/** Zielhoehe in der Mitte der Kugel. */
-const GROOVE_TARGET = 0.08
-/** Wie stark die Kugel die Furche pro Durchlauf eindrueckt. */
-const GROOVE_MIX = 0.65
-/** Hoehe des aufgeworfenen Walls. */
-const RIM_GAIN = 0.085
-/** Aeusserer Radius des Walls im Verhaeltnis zum Kugelradius. */
-const RIM_FACTOR = 1.85
 
 export interface SandField {
   /** Kantenlaenge des Hohenfelds in Zellen. */
@@ -94,12 +90,17 @@ export function fieldResolution(pixelSize: number): number {
 
 /** Kugelradius fuer das grosse, live laufende Sandbett (normiert). */
 export function livePlowRadius(n: number): number {
-  return Math.max(0.012, 2 / n)
+  return Math.max(0.012, 2 / n) * getSandStyle().ballRadius
 }
 
 /** Etwas kraeftigere Spur fuer Mini-Vorschauen (normiert). */
 export function previewPlowRadius(n: number): number {
-  return Math.max(0.028, 2.4 / n)
+  return Math.max(0.028, 2.4 / n) * getSandStyle().ballRadius
+}
+
+/** Kugelradius in Bildpunkten (live und statische Vorschau). */
+export function ballPixelRadius(pixel: number): number {
+  return Math.max(2.5, pixel * 0.014 * getSandStyle().ballRadius)
 }
 
 /**
@@ -123,8 +124,14 @@ export function sandPoint(theta: number, rho: number): { x: number; y: number } 
  */
 export function stampBall(field: SandField, x: number, y: number, radius: number): void {
   const { n, height } = field
+  const style = getSandStyle()
   const rBall = Math.max(1 / n, radius)
-  const rRim = rBall * RIM_FACTOR
+  const rRim = rBall * style.rimWidth
+  const grooveTarget = Math.max(0, BASE_HEIGHT - style.grooveDepth)
+  // Der Wall strebt einem Zielwert entgegen statt bei jedem Stempel weiter
+  // addiert zu werden. Bei sehr langsamen Stellen wurde sonst dieselbe Zelle
+  // hunderte Male getroffen und der Rand lief gegen 1 (hellgraue Kleckse).
+  const rimTarget = Math.min(1, BASE_HEIGHT + style.rimHeight)
   const minX = Math.max(0, Math.floor((x - rRim) * n))
   const maxX = Math.min(n - 1, Math.ceil((x + rRim) * n))
   const minY = Math.max(0, Math.floor((y - rRim) * n))
@@ -139,12 +146,18 @@ export function stampBall(field: SandField, x: number, y: number, radius: number
 
       if (distance < rBall) {
         // Furche eindruecken: je weiter aussen, desto flacher.
-        const target = GROOVE_TARGET + (distance / rBall) * 0.15
-        height[index] += (target - height[index]) * GROOVE_MIX
+        const target = grooveTarget + (distance / rBall) * 0.15
+        height[index] += (target - height[index]) * style.grooveStrength
       } else if (distance < rRim) {
         // Wall: sinusfoermig ansteigend und wieder abfallend.
-        const rimFactor = Math.sin(((distance - rBall) / (rRim - rBall)) * Math.PI)
-        height[index] = Math.min(1, height[index] + rimFactor * RIM_GAIN)
+        // Wichtig: eine bereits vorhandene Furche wird nicht wieder aufgefuellt.
+        // Sonst legt der Wall der naechsten Kugelposition Sand in die Furche
+        // davor - bei langsamen Stellen wurde die Delle dadurch grau.
+        if (height[index] >= BASE_HEIGHT - 0.01) {
+          const rimFactor = Math.sin(((distance - rBall) / (rRim - rBall)) * Math.PI)
+          const target = BASE_HEIGHT + (rimTarget - BASE_HEIGHT) * rimFactor
+          height[index] += (target - height[index]) * style.grooveStrength
+        }
       }
     }
   }
@@ -265,6 +278,7 @@ export function plowCartesian(
  */
 export function renderSandField(field: SandField, target?: Uint8ClampedArray): Uint8ClampedArray {
   const { n, height, grain } = field
+  const contrast = getSandStyle().contrast
   const out = target && target.length === n * n * 4 ? target : new Uint8ClampedArray(n * n * 4)
 
   for (let gy = 0; gy < n; gy++) {
@@ -275,7 +289,7 @@ export function renderSandField(field: SandField, target?: Uint8ClampedArray): U
       const left = gx > 0 ? height[index - 1] : h
       const up = gy > 0 ? height[index - n] : h
       const slope = (h - left) * 0.7 + (h - up) * 0.7
-      const shade = clamp01(h + slope * 1.6 + grain[index])
+      const shade = clamp01(h + slope * contrast + grain[index])
 
       // Dunkles Neutralgrau: Furchen fast schwarz, Waelle heller.
       const value = Math.round(24 + shade * 62)
@@ -386,7 +400,7 @@ export function paintSandPreview(
 
   if (ball) {
     const position = sandPoint(ball.theta, ball.rho)
-    drawSteelBall(ctx, position.x * pixel, position.y * pixel, Math.max(2.5, pixel * 0.014))
+    drawSteelBall(ctx, position.x * pixel, position.y * pixel, ballPixelRadius(pixel))
   }
 }
 

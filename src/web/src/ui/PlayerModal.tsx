@@ -5,16 +5,18 @@
 //         original-source/myversion_app_firmware/sandtisch_projekt/_2_Software/_2_Frontend/src/lib/components/player/PlayerQueue.svelte
 // Uebernommen: grosse Cover-Flaeche, Titel/Playlist-Zeile, Fortschritt,
 // runde Transport-Knoepfe und Queue-Ansicht mit aktuellem und naechstem Muster.
-// Angepasst: React; das Cover ist unser live gerendertes Sandbett. Die
-// Firmware liefert keinen echten Suchlauf und kein "vorheriges" Muster, daher
-// gibt es Stop/Weiter statt eines vorgetaeuschten Zurueckspulens.
+// Angepasst: React; das Cover zeigt dasselbe Vorschaubild wie die
+// Musterliste (SD-PNG oder statisches Relief) - keine Live-Kugel. Die
+// Live-Anzeige bleibt im Steuerungs-Tab. Die Firmware liefert keinen echten
+// Suchlauf und kein "vorheriges" Muster, daher gibt es Stop/Weiter statt eines
+// vorgetaeuschten Zurueckspulens.
 
 import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
 import { useTableAction } from '../hooks/useTableAction'
 import { useSmoothProgress } from '../hooks/useSmoothProgress'
-import { SandBed } from './SandBed'
+import { PatternThumb } from './PatternThumb'
 
 interface PlayerModalProps {
   client: TableClient
@@ -152,15 +154,16 @@ export function PlayerModal({ client, status, refresh, onClose }: PlayerModalPro
         ) : (
           <section className="player-modal__body">
             <div className="player-cover-large">
-              <SandBed
-                theta={status?.theta}
-                rho={status?.rho}
-                running={running}
-                held={held}
-                filename={status?.file}
-                client={client}
-                progress={progress}
-              />
+              {file ? (
+                <PatternThumb
+                  client={client}
+                  path={file}
+                  label={`Vorschaubild ${title}`}
+                  className="player-cover-large__thumb"
+                />
+              ) : (
+                <div className="player-cover-large__empty" aria-hidden="true" />
+              )}
             </div>
 
             <div className="player-modal__meta">

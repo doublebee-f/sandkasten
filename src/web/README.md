@@ -66,11 +66,17 @@ blockiert der Browser das wegen CORS.
 Die App hat drei Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
 
 1. **Steuerung** (Start-Tab): die Anzeige (Sandbett mit θ/ρ) trägt oben
-   rechts zwei Icon-Knöpfe: **„i"** öffnet das **Statusblatt** (Datei,
-   Fortschritt, Laufzeit, Feed, LED, SD-Karte) und die **LED-Lampe** den
-   LED-Editor. Das Sandbett selbst zeigt die Stahlkugel auf einer echten
-   Furche: die Spur wird mit dem gemeldeten Fortschritt Stück für Stück
-   gepflügt, statt als Linie darübergelegt zu werden. Darunter sitzt die
+   rechts drei Icon-Knöpfe: **„i"** öffnet das **Statusblatt** (Datei,
+   Fortschritt, Laufzeit, Feed, LED, SD-Karte), die **LED-Lampe** den
+   LED-Editor und der **Regler-Knopf** die **Sand-Optik**. Dort lassen sich
+   Rillentiefe, Rillenstärke, Wallhöhe, Wallbreite, Kugelgröße und
+   Relief-Kontrast per Regler anpassen – nur für die Anzeige, ohne Einfluss
+   auf die Firmware. Die Werte bleiben im Browser gespeichert und können auf
+   die Werkseinstellung zurückgesetzt werden. Das Sandbett selbst zeigt die
+   Stahlkugel auf einer echten Furche: die Spur wird mit dem gemeldeten
+   Fortschritt Stück für Stück gepflügt, statt als Linie darübergelegt zu
+   werden. Ist ein Muster fertig, bleibt das Relief stehen, bis ein neues
+   Muster startet. Darunter sitzt die
    **Transport-Leiste wie beim
    Kassettenrecorder**: Pause, Stop, Home, Unlock, Neu laden – nur Symbole in
    einer Reihe. Die Kachel **Feed** öffnet die Geschwindigkeit
@@ -100,17 +106,18 @@ Die App hat drei Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
    API-Passwort, Verbindungstest und Diagnose (Heap, SD, MAC, Firmware).
 
 Über der Navigation bleibt die **Player-Leiste** immer sichtbar (Spotify-Stil):
-Mini-Sandbett, Titel/Playlist/Status, Fortschritt sowie Weiter/Pause und der
-Knopf **„Was abspielen?“** — er öffnet ein Blatt mit den **Playlists**
+Muster-Thumbnail, Titel/Playlist/Status, Fortschritt sowie Weiter/Pause und der
+Knopf **„Was abspielen?"** — er öffnet ein Blatt mit den **Playlists**
 (Cover, Musterzahl) und den **Mustern** der SD-Karte (Raster mit
 Mini-Vorschau). Ein Tippen startet die Playlist bzw. das Muster; hier
 passiert also das Abspielen, während der Muster-Tab nur noch erzeugen und
 verwalten kennt.
-Ein Klick auf das Cover öffnet den **großen Player** mit live gerendertem
-Sandbett-Cover, Fortschritt mit Zeiten, Stop/Pause/Weiter und einer Queue-Ansicht
-mit aktuellem und nächstem Muster. Der Status wird mit ~1 Hz aus
-`/sand_status` gepollt; der Fortschritt wird zwischen den Abfragen
-hochgerechnet, damit der Balken nicht springt.
+Ein Klick auf das Cover öffnet den **großen Player** mit demselben
+Vorschaubild als großem Cover (SD-PNG oder statisches Relief, keine Live-Kugel),
+Fortschritt mit Zeiten, Stop/Pause/Weiter und einer Queue-Ansicht mit
+aktuellem und nächstem Muster. Die Live-Kugel bleibt im Steuerungs-Tab. Der
+Status wird mit ~1 Hz aus `/sand_status` gepollt; der Fortschritt wird zwischen
+den Abfragen hochgerechnet, damit der Balken nicht springt.
 
 ## Tests und Build
 

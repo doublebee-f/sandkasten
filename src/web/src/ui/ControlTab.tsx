@@ -10,11 +10,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
+import { useSandStyle } from '../hooks/useSandStyle'
 import { useTableAction } from '../hooks/useTableAction'
 import { useSmoothProgress } from '../hooks/useSmoothProgress'
 import { LedEditor } from './LedEditor'
 import { effectLabel } from './ledOptions'
 import { SandBed } from './SandBed'
+import { resetSandStyle, SAND_STYLE_RANGES, setSandStyle } from './sandStyle'
+import type { SandStyle } from './sandStyle'
 
 interface ControlTabProps {
   client: TableClient
@@ -30,11 +33,29 @@ function formatSeconds(total: number): string {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
 
+/** Regler der Sand-Optik (nur Anzeige, keine Firmware-Parameter). */
+const SAND_CONTROLS: Array<{ key: keyof SandStyle; label: string; hint: string }> = [
+  { key: 'grooveDepth', label: 'Rillentiefe', hint: 'Wie tief die Kugel den Sand eindrückt.' },
+  { key: 'grooveStrength', label: 'Rillenstärke', hint: 'Wie schnell eine Stelle ihre Endtiefe erreicht.' },
+  { key: 'rimHeight', label: 'Wallhöhe', hint: 'Wie hoch der Sand neben der Furche liegt.' },
+  { key: 'rimWidth', label: 'Wallbreite', hint: 'Wie weit der Wall nach aussen reicht.' },
+  { key: 'ballRadius', label: 'Kugelgröße', hint: 'Breite von Furche und Wall zusammen.' },
+  { key: 'contrast', label: 'Relief-Kontrast', hint: 'Stärke der Schattierung im Sand.' },
+]
+
+function formatSandValue(key: keyof SandStyle, value: number): string {
+  if (key === 'ballRadius') return `${value.toFixed(2)}×`
+  if (key === 'grooveDepth') return `${Math.round(value * 100)} %`
+  if (key === 'contrast') return value.toFixed(1)
+  return value.toFixed(key === 'rimHeight' ? 3 : 2)
+}
+
 export function ControlTab({ client, status, error, lastUpdated, refresh }: ControlTabProps) {
   const { busy, message, run, setMessage } = useTableAction(refresh)
   const [speedModalOpen, setSpeedModalOpen] = useState(false)
   const [ledOpen, setLedOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
+  const [sandOpen, setSandOpen] = useState(false)
   const [feed, setFeed] = useState(500)
   const pendingFeed = useRef<number | null>(null)
   const feedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -44,6 +65,7 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
   const active = Boolean(status?.running)
   // Weicher Fortschritt: der Balken springt nicht mehr im Sekundentakt.
   const progressPercent = useSmoothProgress(status)
+  const sandStyle = useSandStyle()
 
   // Status-Feed uebernehmen, solange der Nutzer nicht gerade am Regler zieht.
   useEffect(() => {
@@ -91,6 +113,10 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
     }
     if (pendingFeed.current !== null) void commitFeed(pendingFeed.current)
     setSpeedModalOpen(false)
+  }
+
+  function changeSandValue<K extends keyof SandStyle>(key: K, value: number) {
+    setSandStyle({ [key]: value } as Pick<SandStyle, K>)
   }
 
   return (
@@ -144,6 +170,19 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
                 strokeLinejoin="round"
               />
               <path d="M12 3v1M4.9 5.9l.7.7M19.1 5.9l-.7.7" strokeLinecap="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Sand-Optik einstellen"
+            title="Sand-Optik"
+            onClick={() => setSandOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M4 7h10M18 7h2M4 17h2M10 17h10" strokeLinecap="round" />
+              <circle cx="16" cy="7" r="2" />
+              <circle cx="8" cy="17" r="2" />
             </svg>
           </button>
         </div>
@@ -331,6 +370,66 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
 
             {message && <p className="notice notice--ok">{message}</p>}
             {error && <p className="notice notice--error">{error}</p>}
+          </div>
+        </div>
+      )}
+
+      {sandOpen && (
+        <div
+          className="sheet-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSandOpen(false)
+          }}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Sand-Optik"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="sheet__grip" aria-hidden="true" />
+            <div className="sheet__head">
+              <h3>Sand-Optik</h3>
+              <button type="button" className="icon-button" aria-label="Schließen" onClick={() => setSandOpen(false)}>
+                ✕
+              </button>
+            </div>
+
+            <p className="hint">Nur für die Anzeige – der Tisch zeichnet unverändert weiter.</p>
+
+            {SAND_CONTROLS.map(({ key, label, hint }) => {
+              const range = SAND_STYLE_RANGES[key]
+              return (
+                <div className="sand-setting" key={key}>
+                  <div className="sand-setting__row">
+                    <span>
+                      <strong>{label}</strong>
+                      <small>{hint}</small>
+                    </span>
+                    <span className="sand-setting__value">{formatSandValue(key, sandStyle[key])}</span>
+                  </div>
+                  <input
+                    className="range"
+                    type="range"
+                    min={range.min}
+                    max={range.max}
+                    step={range.step}
+                    value={sandStyle[key]}
+                    aria-label={label}
+                    onChange={(event) => changeSandValue(key, Number(event.target.value))}
+                  />
+                </div>
+              )
+            })}
+
+            <button type="button" className="touch-button" onClick={resetSandStyle}>
+              Werkseinstellung
+            </button>
+            <button type="button" className="touch-button touch-button--primary" onClick={() => setSandOpen(false)}>
+              Fertig
+            </button>
           </div>
         </div>
       )}

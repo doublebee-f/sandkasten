@@ -15,6 +15,7 @@
 // Flaechen: Musterliste, Player-Leiste, Muster-Kachel und Studio-Hintergrund.
 
 import { useEffect, useRef, useState } from 'react'
+import { useSandStyle } from '../hooks/useSandStyle'
 import type { ThrPolarPoint } from '../pattern/thrPreview'
 import { paintSandPreview } from './sandRender'
 
@@ -35,6 +36,9 @@ export function SandPreview({ points, vertices, maxRadius = 1, ball = null, labe
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [size, setSize] = useState(0)
+  // Regler der Sand-Optik sollen auch die statischen Vorschauen sofort
+  // aktualisieren (der Renderer liest die Werte beim Zeichnen).
+  const sandStyle = useSandStyle()
 
   // ---- Canvas an die tatsaechliche Groesse anpassen ----
   useEffect(() => {
@@ -68,7 +72,7 @@ export function SandPreview({ points, vertices, maxRadius = 1, ball = null, labe
     if (!ctx) return
 
     paintSandPreview(ctx, pixel, { points, vertices, maxRadius, ball })
-  }, [size, points, vertices, maxRadius, ball?.theta, ball?.rho])
+  }, [size, points, vertices, maxRadius, ball?.theta, ball?.rho, sandStyle])
 
   return (
     <div
