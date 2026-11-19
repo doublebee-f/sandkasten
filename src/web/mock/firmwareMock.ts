@@ -46,6 +46,8 @@ interface MockState {
   startedMs: number
   durationMs: number
   paused: boolean
+  /** Zeitpunkt des Pause-Drucks (Fortschritt und elapsed bleiben stehen). */
+  pausedAtMs: number
   /** Basis-Feedrate in mm/min, live ueber /sand_feed?mm= aenderbar. */
   feed: number
   /** Playlist-Wiedergabe (leer = keine aktive Playlist). */
@@ -130,6 +132,7 @@ function createState(): MockState {
     startedMs: 0,
     durationMs: 20000,
     paused: false,
+    pausedAtMs: 0,
     feed: 500,
     playlistActive: false,
     playlistName: '',
@@ -265,7 +268,10 @@ function sendText(res: ServerResponse, code: number, text: string) {
 
 /** Status-JSON im Format aus docs/PROJEKT.md, Abschnitt 2.3. */
 function buildStatus(state: MockState) {
-  let progress = state.running ? Math.min(1, (Date.now() - state.startedMs) / state.durationMs) : 0
+  // Waehrend einer Pause zhlt die Zeit nicht weiter - sonst wuerde die App
+  // nach dem Weiterlaufen einen Sprung im Fortschritt sehen.
+  const nowMs = state.paused && state.pausedAtMs > 0 ? state.pausedAtMs : Date.now()
+  let progress = state.running ? Math.min(1, Math.max(0, (nowMs - state.startedMs) / state.durationMs)) : 0
 
   // Muster zu Ende: entweder das naechste Playlist-Element starten oder alles
   // anhalten. So verhaelt sich der Mock wie der Playlist-Runner der Firmware.
@@ -274,14 +280,15 @@ function buildStatus(state: MockState) {
     progress = 0
   }
 
-  const elapsedMs = state.running ? Date.now() - state.startedMs : 0
+  const elapsedMs = state.running ? Math.max(0, nowMs - state.startedMs) : 0
   const uptime = Math.floor(process.uptime())
   const ledEffect = state.settings['LED/Effect'] ?? 'rainbow'
   const ledBrightness = Number(state.settings['LED/Brightness'] ?? 40)
   const nextItem = state.playlistItems[state.playlistIndex + 1] ?? ''
 
   return {
-    state: state.paused ? 'Hold' : state.running ? STATUS_RUN : STATUS_IDLE,
+    // Wie die echte Firmware (Report.cpp, state_name()): Hold mit Detailbit.
+    state: state.paused ? 'Hold:0' : state.running ? STATUS_RUN : STATUS_IDLE,
     kinematics: 'ThetaRho',
     theta: progress * Math.PI * 40,
     rho: progress,
@@ -342,12 +349,14 @@ function finishCurrentItem(state: MockState) {
 
   state.running = false
   state.paused = false
+  state.pausedAtMs = 0
   state.file = ''
 }
 
 function startRun(state: MockState, path: string) {
   state.running = true
   state.paused = false
+  state.pausedAtMs = 0
   state.file = path.startsWith('/') ? path : `/${path}`
   state.startedMs = Date.now()
   state.durationMs = 15000
@@ -400,6 +409,7 @@ function skipPlaylist(state: MockState) {
 function stopAll(state: MockState) {
   state.running = false
   state.paused = false
+  state.pausedAtMs = 0
   state.file = ''
   state.playlistActive = false
   state.playlistName = ''
@@ -537,12 +547,19 @@ function createHandler() {
     }
 
     if (route === '/sand_pause') {
+      if (state.running && !state.paused) state.pausedAtMs = Date.now()
       state.paused = true
       sendText(res, 200, 'ok')
       return
     }
 
     if (route === '/sand_resume') {
+      if (state.paused && state.pausedAtMs > 0) {
+        // Pausenzeit vom Start abziehen: der Fortschritt laeuft dort weiter,
+        // wo er angehalten wurde (wie bei der echten Feed-Hold/Cycle-Start).
+        state.startedMs += Date.now() - state.pausedAtMs
+        state.pausedAtMs = 0
+      }
       state.paused = false
       sendText(res, 200, 'ok')
       return

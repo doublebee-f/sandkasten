@@ -156,6 +156,7 @@ export function PlayerModal({ client, status, refresh, onClose }: PlayerModalPro
                 theta={status?.theta}
                 rho={status?.rho}
                 running={running}
+                held={held}
                 filename={status?.file}
                 client={client}
                 progress={progress}

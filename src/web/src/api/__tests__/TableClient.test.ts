@@ -47,6 +47,22 @@ describe('TableClient.fetchFile', () => {
   })
 })
 
+describe('TableClient.status', () => {
+  it.each(['Hold:0', 'Hold:1', 'Hold'])('normalisiert %s aus der Firmware zu Hold', async (state) => {
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ state, running: true, progress: 0.5, file: '/sd/patterns/x.thr' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ) as typeof fetch
+
+    const status = await new TableClient('').status()
+
+    expect(status.state).toBe('Hold')
+    expect(status.running).toBe(true)
+  })
+})
+
 describe('TableClient fuer Vorschaubilder', () => {
   it('holt ein Bild als Blob ueber /sd/<pfad>', async () => {
     const calls: string[] = []

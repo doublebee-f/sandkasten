@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  cartesianToPolarPoints,
   cartesianToSvgPath,
   parseThr,
   thrToSvgPath,
@@ -75,6 +76,41 @@ describe('thrToSvgPath', () => {
     const points = Array.from({ length: 5000 }, (_, index) => ({ theta: index * 0.01, rho: 0.5 }))
     const path = thrToSvgPath(points, { maxPoints: 100 })
     expect(pathPoints(path).length).toBeLessThanOrEqual(120)
+  })
+})
+
+describe('cartesianToPolarPoints', () => {
+  it('haelt theta ueber die +-pi-Grenze hinaus kumuliert', () => {
+    // Ein Kreis rueckwaerts: reines atan2 wuerde bei -pi/pi um 2pi springen
+    // und das Live-Sandbett beim Interpolieren quer durch die Mitte ziehen.
+    const circle = Array.from({ length: 12 }, (_, index) => {
+      const angle = Math.PI + (index / 11) * 2 * Math.PI
+      return { x: Math.cos(angle), y: Math.sin(angle) }
+    })
+
+    const points = cartesianToPolarPoints(circle, 1)
+
+    for (let index = 1; index < points.length; index++) {
+      expect(Math.abs(points[index].theta - points[index - 1].theta)).toBeLessThan(Math.PI)
+    }
+    expect(Math.abs(points[points.length - 1].theta - points[0].theta)).toBeGreaterThan(6)
+  })
+
+  it('entspricht der Winkelkonvention des exports', () => {
+    // Die Punkte, die das Studio direkt nach dem Upload in den Cache schreibt,
+    // muessen dieselbe Form ergeben wie die spaeter von der SD gelesene Datei.
+    const vertices = Array.from({ length: 40 }, (_, index) => {
+      const angle = index * 0.4
+      const radius = 10 + index * 2
+      // Firmware-Konvention: theta = atan2(x, y), theta = 0 zeigt nach oben.
+      return { x: radius * Math.sin(angle), y: radius * Math.cos(angle) }
+    })
+    const points = cartesianToPolarPoints(vertices, 100)
+
+    for (let index = 1; index < points.length; index++) {
+      expect(points[index].theta).toBeGreaterThan(points[index - 1].theta)
+      expect(points[index].rho).toBeGreaterThan(points[index - 1].rho)
+    }
   })
 })
 

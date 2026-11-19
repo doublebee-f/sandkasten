@@ -55,15 +55,36 @@ export function sampleThrPoints(points: ThrPolarPoint[], maxPoints = 20000): Thr
  *
  * Wird gebraucht, wenn das Musterstudio ein frisch hochgeladenes Muster
  * bereits kennt und die Vorschau ohne erneuten SD-Abruf gefuellt werden soll.
- * Der Winkel ist nicht kumuliert - fuer die Darstellung zaehlt nur die
- * Position.
+ *
+ * Wichtig: theta muss **kumuliert** sein (wie in der `.thr`-Datei und in
+ * `toThetaRho`). Ein reines `atan2` liefert Werte in [-pi, pi]; beim Uebergang
+ * von +pi nach -pi wuerde die interpolation eine ganze Umdrehung rueckwaerts
+ * laufen und das Live-Sandbett eine Linie quer durch das Muster ziehen.
+ * Deshalb wird wie beim Export die kuerzeste Winkeldifferenz aufaddiert.
+ *
+ * Quelle der Winkelkonvention: `src/pattern/geometry.ts`, `toThetaRho`
+ * (portiert aus `original-source/sandify/src/common/geometry.js`).
  */
 export function cartesianToPolarPoints(vertices: Vertex[], maxRadius: number): ThrPolarPoint[] {
   if (!(maxRadius > 0)) return []
-  return vertices.map((vertex) => ({
-    theta: Math.atan2(vertex.x, vertex.y),
-    rho: Math.min(1, Math.hypot(vertex.x, vertex.y) / maxRadius),
-  }))
+  const twoPi = 2 * Math.PI
+  let theta = 0
+  let previousRaw = 0
+
+  return vertices.map((vertex) => {
+    let raw = Math.atan2(vertex.x, vertex.y)
+    raw = (raw + twoPi) % twoPi
+    let delta = raw - previousRaw
+    if (delta < -Math.PI) delta += twoPi
+    if (delta > Math.PI) delta -= twoPi
+    theta += delta
+    previousRaw = raw
+
+    return {
+      theta,
+      rho: Math.min(1, Math.hypot(vertex.x, vertex.y) / maxRadius),
+    }
+  })
 }
 
 /**

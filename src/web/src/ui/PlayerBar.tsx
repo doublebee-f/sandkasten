@@ -11,8 +11,8 @@ import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
 import { useSmoothProgress } from '../hooks/useSmoothProgress'
+import { PatternThumb } from './PatternThumb'
 import { PlayerModal } from './PlayerModal'
-import { SandPreview } from './SandPreview'
 import { StartSheet } from './StartSheet'
 
 interface PlayerBarProps {
@@ -76,12 +76,6 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
     }
   }
 
-  // Mini-Kugel im Format des grossen Sandbetts.
-  const ball =
-    typeof status?.theta === 'number' && typeof status.rho === 'number'
-      ? { theta: status.theta, rho: status.rho }
-      : null
-
   return (
     <>
       <div className="player-bar">
@@ -97,9 +91,11 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
               onClick={() => setModal('player')}
               aria-label="Player öffnen"
             >
-              <span className="player-cover" aria-hidden="true">
-                <SandPreview ball={ball} />
-              </span>
+              {file ? (
+                <PatternThumb client={client} path={file} label={`Muster ${title}`} size={44} />
+              ) : (
+                <span className="player-cover" aria-hidden="true" />
+              )}
               <span className="player-info">
                 <span className="player-title">{title}</span>
                 <span className={`player-subtitle${error ? ' player-subtitle--error' : ''}`}>{subtitle}</span>

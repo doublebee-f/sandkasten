@@ -58,7 +58,18 @@ export class TableClient {
 
   /** Zustand lesen (Poll ~1 Hz). */
   async status(signal?: AbortSignal): Promise<SandStatus> {
-    return this.request<SandStatus>('/sand_status', { signal })
+    const data = await this.request<SandStatus>('/sand_status', { signal })
+
+    // Die Firmware meldet waehrend eines Feed-Holds nicht "Hold", sondern
+    // "Hold:0" (Hold abgeschlossen) bzw. "Hold:1" (wird noch abgeschlossen).
+    // Quelle: src/firmware/FluidNC/src/Report.cpp, state_name(); der Status
+    // uebernimmt den Wert direkt in SandApi.cpp, statusJson().
+    // Wir normalisieren an der API-Grenze, damit alle UI-Pruefungen auf
+    // `state === 'Hold'` funktionieren.
+    if (typeof data.state === 'string' && data.state.startsWith('Hold')) {
+      return { ...data, state: 'Hold' }
+    }
+    return data
   }
 
   /**

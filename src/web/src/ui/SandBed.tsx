@@ -42,6 +42,8 @@ interface SandBedProps {
   rho?: number | null
   /** true, solange ein Muster laeuft (auch Hold). */
   running?: boolean
+  /** true waehrend eines Feed-Holds: die Kugel bleibt stehen. */
+  held?: boolean
   /** Dateiname; ein Wechsel setzt die Spur zurueck. */
   filename?: string | null
   /** Client, um die `.thr`-Datei aus dem Musterspeicher zu holen. */
@@ -57,10 +59,24 @@ function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value))
 }
 
+/**
+ * Erkennt einen echten Neustart anhand des Fortschritts.
+ *
+ * Zwischen zwei Statusabfragen kann der geglaettete Wert ein wenig zurueck-
+ * fallen (die Firmware meldet z. B. den fortgeschrittenen Clear-Teil oder einen
+ * quantisierten Prozentsatz). Das ist kein Neustart: der Sand bleibt liegen und
+ * die Kugel wartet, bis der echte Fortschritt sie wieder einholt. Nur ein
+ * Sprung nahe Null bedeutet, dass die Datei von vorne laeuft.
+ */
+export function isProgressRestart(previous: number, current: number): boolean {
+  return current < previous - 0.5
+}
+
 export function SandBed({
   theta = null,
   rho = null,
   running = false,
+  held = false,
   filename = null,
   client,
   progress = null,
@@ -87,10 +103,64 @@ export function SandBed({
   /** Letzter Lauf- und Dateizustand fuer den Neustart der Ersatzspur. */
   const previousRunningRef = useRef(false)
   const previousFilenameRef = useRef<string | null>(null)
+  /** Laufstatus des Reliefs, um einen echten Neustart zu erkennen. */
+  const runRef = useRef(running)
+  /** Letzter gemeldeter Fortschritt, solange eine Datei läuft. */
+  const lastProgressRef = useRef<number | null>(null)
 
   const [size, setSize] = useState(0)
   const [points, setPoints] = useState<ThrPolarPoint[]>([])
   const [trail, setTrail] = useState<ThrPolarPoint[]>([])
+  /**
+   * Muster und Fortschritt, die das Bett zeigt.
+   *
+   * Die Firmware meldet nach Abschluss (und auch nach "Stop") keine Datei mehr
+   * und progress = 0. Das Relief soll aber stehen bleiben, deshalb behalten wir
+   * die letzte Datei und den letzten Stand, bis wirklich ein neues Muster
+   * gestartet wird.
+   */
+  const [displayFile, setDisplayFile] = useState<string | null>(filename ?? null)
+  const [finishedProgress, setFinishedProgress] = useState<number | null>(null)
+
+  // ---- Letzten echten Fortschritt merken, solange eine Datei gemeldet wird ----
+  // Der glätte Fortschritt kann kurz vor dem Ende schon bei 1 liegen, während
+  // die Firmware noch 0,97 meldet. Beides zusammen ergibt den Stand, der beim
+  // Verschwinden der Datei eingefroren wird.
+  useEffect(() => {
+    if (
+      filename &&
+      /\.thr$/i.test(filename) &&
+      typeof progress === 'number' &&
+      Number.isFinite(progress) &&
+      progress >= 0
+    ) {
+      lastProgressRef.current = clamp01(progress)
+    }
+  }, [filename, progress])
+
+  // ---- Datei und Fortschritt nach Abschluss halten ----
+  useEffect(() => {
+    if (filename && /\.thr$/i.test(filename)) {
+      setDisplayFile(filename)
+      setFinishedProgress(null)
+      return
+    }
+    if (filename) {
+      // Andere Quelle (z. B. ein Clear-Lauf): kein altes Muster stehen lassen.
+      setDisplayFile(filename)
+      setFinishedProgress(null)
+      return
+    }
+    if (!displayFile) return
+
+    // Keine Datei mehr: den letzten bekannten Stand einfrieren. Nahe am Ende
+    // zeigen wir das vollständige Muster, sonst genau den erreichten Stand.
+    setFinishedProgress((current) => {
+      if (current !== null) return current
+      const last = Math.max(lastProgressRef.current ?? 0, shownRef.current)
+      return last >= 0.98 ? 1 : clamp01(last)
+    })
+  }, [filename, displayFile])
 
   // ---- Canvas an die tatsaechliche Groesse anpassen ----
   useEffect(() => {
@@ -112,18 +182,19 @@ export function SandBed({
 
   // ---- Musterdatei laden (einmal pro Datei) ----
   useEffect(() => {
-    // Neues Muster: alte Spur und alte Position verwerfen.
+    // Neues Muster: alte Spur und alte Position verwerfen. Nach Abschluss
+    // bleibt `displayFile` erhalten, deshalb laeuft dieser Effekt nicht erneut.
     shownRef.current = 0
 
     // Eine Playlist oder ein Clear-Muster hat keine `.thr`-Datei.
-    if (!client || !filename || !/\.thr$/i.test(filename)) {
+    if (!client || !displayFile || !/\.thr$/i.test(displayFile)) {
       setPoints([])
       return
     }
 
     setPoints([])
     let cancelled = false
-    void loadPatternPoints(client, filename)
+    void loadPatternPoints(client, displayFile)
       .then((loaded) => {
         if (!cancelled) setPoints(loaded)
       })
@@ -134,21 +205,21 @@ export function SandBed({
     return () => {
       cancelled = true
     }
-  }, [client, filename])
+  }, [client, displayFile])
 
   // ---- Neu hochgeladene Fassung derselben Datei uebernehmen ----
   // Der Dateiname bleibt gleich, deshalb wuerde der Effekt oben nicht neu
   // laufen. Der Cache meldet die Aenderung; dann tauschen wir die Punkte aus
   // und das Relief wird beim naechsten Bild neu aufgebaut.
   useEffect(() => {
-    if (!filename) return
-    const key = thumbnailKey(filename)
+    if (!displayFile) return
+    const key = thumbnailKey(displayFile)
     return subscribeThumbnails(() => {
       const cached = getPatternPoints(key)
       if (!cached) return
       setPoints((current) => (current === cached ? current : cached))
     })
-  }, [filename])
+  }, [displayFile])
 
   // ---- Ersatzspur aus den Statusabfragen sammeln ----
   useEffect(() => {
@@ -157,7 +228,7 @@ export function SandBed({
     if (points.length > 0) {
       setTrail((current) => (current.length > 0 ? [] : current))
       previousRunningRef.current = running
-      previousFilenameRef.current = filename
+      previousFilenameRef.current = displayFile
       return
     }
 
@@ -169,7 +240,7 @@ export function SandBed({
     // Ein neues Muster oder ein neuer Lauf beginnt mit leerem Sand. Pause und
     // Stop lassen die vorhandene Spur stehen - der Sand vergisst sie nicht.
     const startedNew =
-      previousFilenameRef.current !== filename || (running && !previousRunningRef.current)
+      previousFilenameRef.current !== displayFile || (running && !previousRunningRef.current)
 
     if (startedNew) {
       setTrail(hasPoint ? [{ theta, rho: clamp01(rho) }] : [])
@@ -183,11 +254,16 @@ export function SandBed({
     }
 
     previousRunningRef.current = running
-    previousFilenameRef.current = filename
-  }, [theta, rho, running, filename, points])
+    previousFilenameRef.current = displayFile
+  }, [theta, rho, running, displayFile, points])
 
   // ---- Zeichnen, Spur pfluegen und Fortschritt weich nachziehen ----
   useEffect(() => {
+    // Die Datei ist gerade verschwunden, der eingefrorene Stand aber noch
+    // nicht gesetzt: Kein Reset, kein Neuladen - die letzte Zeichnung bleibt
+    // einfach stehen, bis der nächste Render den Stand wieder herstellt.
+    if (!filename && displayFile && finishedProgress === null) return
+
     const canvas = canvasRef.current
     if (!canvas || size <= 0) return
 
@@ -216,7 +292,10 @@ export function SandBed({
       reset = true
     }
 
-    const target = clamp01(typeof progress === 'number' && Number.isFinite(progress) ? progress : 0)
+    // Nach Abschluss weiter den eingefrorenen Stand zeigen, nicht den neuen
+    // leeren Status progress = 0.
+    const shownProgress = finishedProgress ?? progress
+    const target = clamp01(typeof shownProgress === 'number' && Number.isFinite(shownProgress) ? shownProgress : 0)
     const active: ThrPolarPoint[] = points.length > 0 ? points : trail
     const mode: 'points' | 'trail' = points.length > 0 ? 'points' : 'trail'
 
@@ -236,9 +315,12 @@ export function SandBed({
       trailCountRef.current = trail.length
     }
 
-    // Echte Rueckspruenge (Neustart) leeren den Sand. Kleine Rueckschritte
-    // sind Messrauschen zwischen zwei Abfragen und werden ignoriert.
-    if (target < shownRef.current - 0.02) {
+    // Ein Lauf, der nach dem Stop wieder startet, beginnt mit frischem Sand.
+    // Der Laufstatus bleibt waehrend einer Pause true, deshalb ist das der
+    // zuverlaessigste Neustart-Marker - nicht ein Ruecksprung des Fortschritts.
+    const restarted = running && !runRef.current
+    runRef.current = running
+    if (restarted || isProgressRestart(shownRef.current, target)) {
       shownRef.current = target
       reset = true
     }
@@ -312,6 +394,13 @@ export function SandBed({
       const delta = Math.min(0.25, Math.max(0, (now - last) / 1000))
       last = now
 
+      // Pause: keine weitere Bewegung, auch wenn der geglaettete Wert noch
+      // hinter dem letzten Status herhinkt.
+      if (held) {
+        rafRef.current = null
+        return
+      }
+
       const difference = target - shownRef.current
       if (difference <= 0) {
         rafRef.current = null
@@ -335,7 +424,7 @@ export function SandBed({
     }
 
     draw()
-    if (mode === 'points' && shownRef.current < target) {
+    if (mode === 'points' && !held && shownRef.current < target) {
       rafRef.current = requestAnimationFrame(frame)
     }
 
@@ -345,7 +434,7 @@ export function SandBed({
         rafRef.current = null
       }
     }
-  }, [size, points, progress, trail, theta, rho])
+  }, [size, points, progress, finishedProgress, filename, displayFile, trail, theta, rho, running, held])
 
   return (
     <div

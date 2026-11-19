@@ -100,6 +100,7 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
           theta={status?.theta}
           rho={status?.rho}
           running={active}
+          held={held}
           filename={status?.file}
           client={client}
           progress={progressPercent / 100}

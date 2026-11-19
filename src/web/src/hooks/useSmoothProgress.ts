@@ -19,6 +19,8 @@ interface Sample {
   at: number
   /** Datei, damit ein Musterwechsel die Glättung zurücksetzt. */
   file: string
+  /** true während eines Feed-Holds (Pause). */
+  held: boolean
 }
 
 /** Wie oft der Balken neu gezeichnet wird (ms). */
@@ -46,9 +48,14 @@ export function useSmoothProgress(status: SandStatus | null): number {
     const now = Date.now()
     const file = status.file ?? ''
     const previous = sample.current
+    // Pause: Firmware meldet "Hold:0"/"Hold:1", der Client normalisiert auf
+    // "Hold". Waehrenddessen darf der Balken nicht weiterlaufen.
+    const held = status.state === 'Hold'
 
     if (
+      !held &&
       previous &&
+      !previous.held &&
       previous.file === file &&
       status.progress >= 0 &&
       previous.progress >= 0 &&
@@ -58,19 +65,20 @@ export function useSmoothProgress(status: SandStatus | null): number {
       const deltaElapsed = status.elapsed - previous.elapsed
       if (deltaProgress >= 0) rate.current = deltaProgress / deltaElapsed
     } else {
-      // Neues Muster, Clear-Muster oder stehengebliebene Zeit: neu beginnen.
+      // Neues Muster, Pause, Clear-Muster oder stehengebliebene Zeit: neu beginnen.
       rate.current = 0
     }
 
-    sample.current = { progress: status.progress, elapsed: status.elapsed, at: now, file }
+    sample.current = { progress: status.progress, elapsed: status.elapsed, at: now, file, held }
     setValue(status.progress)
   }, [status])
 
   // Zwischen den Abfragen hochrechnen.
   const running = Boolean(status?.running)
+  const held = status?.state === 'Hold'
   const file = status?.file ?? ''
   useEffect(() => {
-    if (!running) return
+    if (!running || held) return
     const timer = setInterval(() => {
       const current = sample.current
       if (!current || rate.current <= 0 || current.progress < 0) return
@@ -79,7 +87,7 @@ export function useSmoothProgress(status: SandStatus | null): number {
       setValue(next)
     }, TICK_MS)
     return () => clearInterval(timer)
-  }, [running, file])
+  }, [running, held, file])
 
   if (!status || status.progress < 0) return 0
   return Math.max(0, Math.min(1, value)) * 100
