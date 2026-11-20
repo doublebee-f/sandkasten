@@ -475,12 +475,19 @@ export function ledColors(frame: LedFrame): string[] {
  * Fuer jede Position wird der hellste Moment des Effekts genutzt, damit
  * z. B. ein wandernder Balken als solcher erkennbar bleibt.
  */
-export function effectSnapshot(effect: LedEffect, palette: string, count = 24): string[] {
+export function effectSnapshot(
+  effect: LedEffect,
+  palette: string,
+  count = 24,
+  color = '#FFD749',
+  color2 = '#FF5B42',
+): string[] {
   const base: LedFrame = {
     effect: effect.id,
     palette,
-    color: '#FFD749',
-    color2: '#FF5B42',
+    color,
+    color2,
+    // Standbilder sind Vorschauen: immer 100 %, damit der Effekt erkennbar bleibt.
     brightness: 255,
     speed: 128,
     intensity: 128,

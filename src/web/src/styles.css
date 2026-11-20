@@ -871,6 +871,16 @@ code {
   font-weight: 650;
 }
 
+/* Kopfzeile nur mit Aktionen (z. B. LED-Editor: "i" und Schliessen). */
+.modal__head--actions {
+  justify-content: flex-end;
+}
+
+/* Zusaetzliches Modal ueber einem bestehenden (z. B. Feineinstellungen). */
+.modal-backdrop--nested {
+  z-index: 60;
+}
+
 .modal__body {
   display: flex;
   flex-direction: column;
@@ -1144,10 +1154,10 @@ code {
 }
 
 .led-preview__ring--mini {
-  --led-radius: 1.05rem;
-  --led-dot: 0.26rem;
-  width: 2.5rem;
-  box-shadow: none;
+  --led-radius: 1.15rem;
+  --led-dot: 0.3rem;
+  width: 2.8rem;
+  box-shadow: 0 0 12px var(--accent-soft);
   background: radial-gradient(circle, #18181b 0 40%, rgba(255, 215, 73, 0.1) 42% 46%, #09090b 48%);
 }
 
@@ -1215,194 +1225,28 @@ code {
   gap: 2px;
 }
 
-/* Die Startansicht zeigt nur den aktuellen Effekt statt aller 39 Zeilen. */
+/* Live-Vorschau ohne Text - nur der Ring mit dem Ein-/Ausschalter. */
 .led-current-card {
   display: flex;
   align-items: center;
-  gap: 16px;
+  justify-content: center;
   border: 1px solid var(--line);
   border-radius: 1.25rem;
-  background: radial-gradient(circle at 20% 50%, rgba(255, 215, 73, 0.07), rgba(9, 9, 11, 0.9));
+  background: radial-gradient(circle at 50% 50%, rgba(255, 215, 73, 0.07), rgba(9, 9, 11, 0.9));
   padding: 14px;
 }
 
-.led-current-card__ring {
-  display: flex;
-  flex: none;
-}
-
-.led-current-card__ring .led-preview__ring {
+.led-current-card .led-preview__ring {
   --led-radius: 3.6rem;
   --led-dot: 0.48rem;
   width: 9rem;
 }
 
-.led-current-card__info {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.led-current-card__info > strong {
-  font-size: 1.05rem;
-}
-
-.led-current-card__info > p {
-  color: var(--muted);
-  font-size: 0.75rem;
-  line-height: 1.35;
-}
-
-.led-current-card__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin: 2px 0 4px;
-}
-
-.led-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  padding: 3px 8px;
-  color: var(--muted);
-  font-size: 0.68rem;
-  line-height: 1.4;
-}
-
-.led-chip--button {
-  color: var(--text);
-  transition: border-color 0.15s, color 0.15s;
-}
-
-.led-chip--button:hover {
-  border-color: var(--accent-line);
-  color: var(--accent);
-}
-
-.led-chip--warn {
-  border-color: rgba(255, 215, 73, 0.35);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.led-chip__dots {
-  display: inline-flex;
-  overflow: hidden;
-  border-radius: 999px;
-}
-
-.led-chip__dots i {
-  height: 0.65rem;
-  width: 0.22rem;
-}
-
-.led-browse-button {
-  min-height: 2.8rem;
-  align-self: flex-start;
-  padding: 0.5rem 0.8rem;
-  font-size: 0.78rem;
-}
-
-.led-browse-button svg {
-  height: 1.05rem;
-  width: 1.05rem;
-}
-
-/* "While playing" / "while idle" als zwei Zustands-Karten. */
-.led-hook-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.led-hook-card {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: rgba(9, 9, 11, 0.6);
-  padding: 10px;
-  color: var(--text);
-  text-align: left;
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.led-hook-card:hover {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-}
-
-.led-hook-card--active {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-}
-
-.led-hook-card__state {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.led-hook-card__state i {
-  height: 0.45rem;
-  width: 0.45rem;
-  flex: none;
-  border-radius: 999px;
-  background: var(--dim);
-}
-
-.led-hook-card--active .led-hook-card__state i {
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
-}
-
-.led-hook-card strong {
-  overflow: hidden;
-  max-width: 100%;
-  font-size: 0.82rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.led-hook-card small {
-  color: var(--dim);
-  font-size: 0.66rem;
-}
-
-/* "i"-Bereich: Zustands-Hooks und Kugel-Details. */
+/* Feineinstellungen im eigenen Modal. */
 .led-details {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  border: 1px solid var(--accent-line);
-  border-radius: 1.25rem;
-  background: rgba(255, 215, 73, 0.04);
-  padding: 14px;
-}
-
-.led-details__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.led-details__head h3 {
-  margin: 2px 0 0;
-  font-size: 0.9rem;
 }
 
 .led-details__group {
@@ -1414,12 +1258,6 @@ code {
 .led-details__label {
   font-size: 0.78rem;
   font-weight: 650;
-}
-
-.led-details__hint {
-  color: var(--dim);
-  font-size: 0.68rem;
-  line-height: 1.35;
 }
 
 .select-field {
@@ -1437,20 +1275,14 @@ code {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-/* Eigenes Browse-Modal ueber dem LED-Modal. */
-.modal-backdrop--nested {
-  z-index: 60;
-  padding-top: max(12px, env(safe-area-inset-top));
-}
-
-.led-browse {
+/* Effekt- und Palettenliste direkt im Editor. */
+.led-library {
   display: flex;
-  max-height: 92vh;
   flex-direction: column;
-  overflow: hidden;
+  gap: 10px;
 }
 
-.led-browse__tabs {
+.led-library__tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
@@ -1460,7 +1292,7 @@ code {
   padding: 4px;
 }
 
-.led-browse__tab {
+.led-library__tab {
   border: 0;
   border-radius: 9px;
   background: transparent;
@@ -1470,23 +1302,15 @@ code {
   font-weight: 600;
 }
 
-.led-browse__tab.is-active {
+.led-library__tab.is-active {
   background: var(--accent);
   color: #09090b;
 }
 
-.led-browse__body {
+.led-library__list {
   display: flex;
   min-height: 0;
-  flex-direction: column;
-  gap: 12px;
-  overflow: hidden;
-}
-
-.led-browse__list {
-  display: flex;
-  min-height: 0;
-  max-height: 15rem;
+  max-height: 18rem;
   flex-direction: column;
   gap: 6px;
   overflow-y: auto;
@@ -1494,77 +1318,6 @@ code {
   border-radius: 14px;
   background: rgba(9, 9, 11, 0.55);
   padding: 6px;
-}
-
-.led-browse__preview {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--line);
-  border-radius: 1.25rem;
-  background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.07), rgba(9, 9, 11, 0.92));
-  padding: 12px;
-  text-align: center;
-}
-
-.led-browse__preview .led-preview__ring {
-  --led-radius: 3.9rem;
-  --led-dot: 0.52rem;
-  width: 10rem;
-}
-
-.led-browse__preview strong {
-  font-size: 0.85rem;
-}
-
-.led-browse__preview small {
-  color: var(--muted);
-  font-size: 0.7rem;
-  line-height: 1.35;
-}
-
-.led-browse__footer {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  padding-top: 2px;
-}
-
-@media (min-width: 640px) {
-  .led-browse__body {
-    flex-direction: row;
-    align-items: stretch;
-  }
-
-  .led-browse__list {
-    flex: 1 1 60%;
-    max-height: 22rem;
-  }
-
-  .led-browse__preview {
-    flex: 1 1 40%;
-    justify-content: center;
-  }
-}
-
-/* Aktuell gewaehlter Effekt unter der Vorschau */
-
-.led-current {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: -4px 0 0;
-  text-align: center;
-}
-
-.led-current strong {
-  font-size: 0.95rem;
-}
-
-.led-current span {
-  color: var(--muted);
-  font-size: 0.78rem;
 }
 
 .led-section-head {
@@ -1584,24 +1337,7 @@ code {
   color: var(--muted);
 }
 
-.led-section-head span {
-  color: var(--dim);
-  font-size: 0.7rem;
-}
-
 /* Liste der Effekte mit Vorschau */
-
-.led-effect-list {
-  display: flex;
-  max-height: 21rem;
-  flex-direction: column;
-  gap: 6px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: rgba(9, 9, 11, 0.55);
-  padding: 6px;
-}
 
 .led-effect {
   display: flex;
@@ -1642,19 +1378,6 @@ code {
   font-size: 0.85rem;
 }
 
-.led-effect__text small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--dim);
-  font-size: 0.7rem;
-}
-
-.led-effect--on .led-effect__text small {
-  color: var(--muted);
-}
-
 .led-effect__check {
   flex: none;
   color: var(--accent);
@@ -1662,18 +1385,6 @@ code {
 }
 
 /* Liste der Paletten */
-
-.led-palette-list {
-  display: flex;
-  max-height: 15rem;
-  flex-direction: column;
-  gap: 6px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: rgba(9, 9, 11, 0.55);
-  padding: 6px;
-}
 
 .led-palette {
   display: flex;
@@ -1737,6 +1448,11 @@ code {
   color: var(--dim);
   font-size: 0.95rem;
   line-height: 1;
+}
+
+.slider-row__icon svg {
+  height: 1.15rem;
+  width: 1.15rem;
 }
 
 .led-grid {

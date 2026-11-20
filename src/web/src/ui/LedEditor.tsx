@@ -15,17 +15,15 @@
 // TableClient statt eines Node-Backends. Die Firmware kennt keinen
 // Power-Parameter - Ausschalten laeuft deshalb ueber den Effekt "off".
 // Neu (Eigenentwicklung):
-//  - Die Startansicht zeigt nur die aktuelle Auswahl; alle Effekte und
-//    Paletten stehen in einem eigenen Browse-Modal mit einer animierten
-//    Vorschau (die Liste selbst nutzt Standbilder, damit 39 Ringe nicht
-//    gleichzeitig animieren).
-//  - "While playing" / "while idle" sind als Aktionskarten sichtbar und im
-//    "i"-Bereich einstellbar; zusaetzlich stehen dort die Kugel-Details.
-//  - Die Vorschau animiert den gewaehlten Effekt wirklich (siehe
-//    `ledPreview.ts`), und der Editor zeigt nur die Regler und Farben, die
-//    der gewaehlte Effekt ueberhaupt auswertet.
+//  - Effekte und Paletten stehen direkt im Editor. Ein Tippen uebernimmt die
+//    Auswahl sofort; der gewaehlte Wert steht oben in der Liste.
+//  - Alle Listeneintraege animieren ihre Vorschau (gedrosselt auf ~12 fps).
+//  - Die Feineinstellungen (Zustaende, Kugel) oeffnen ein eigenes Modal.
+//  - Ring und Thumbnails rechnen mit 100 % Helligkeit, damit Effekt und
+//    Palette gut erkennbar bleiben. Der Regler gilt fuer die echten LEDs.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { LedParams, SandStatus } from '../api/types'
 import { LedRing } from './LedRing'
@@ -33,10 +31,7 @@ import {
   LED_EFFECTS,
   LED_HOOK_OPTIONS,
   LED_PALETTES,
-  effectLabel,
   findEffect,
-  findPalette,
-  hookEffectLabel,
   normalizeHex,
 } from './ledOptions'
 
@@ -47,12 +42,24 @@ interface LedEditorProps {
   onChanged: () => void
 }
 
-type BrowseTab = 'effects' | 'palettes'
+type LibraryTab = 'effects' | 'palettes'
 
 const DEFAULT_COLOR = '#FFB060'
 const DEFAULT_COLOR2 = '#0040FF'
 
-/** Regler mit Symbolen an beiden Enden (z. B. Schildkröte und Hase). */
+/** Vorschau immer hell, unabhaengig von der eingestellten LED-Helligkeit. */
+const PREVIEW_BRIGHTNESS = 255
+
+/** Listenvorschau: langsam genug, damit 39 Ringe das Handy nicht belasten. */
+const THUMB_REFRESH_MS = 80
+
+/** Gewaehlten Wert nach oben holen, ohne die Reihenfolge der Firmware zu aendern. */
+function moveToFront<T extends { id: string }>(items: T[], id: string): T[] {
+  const selected = items.find((item) => item.id === id)
+  return selected ? [selected, ...items.filter((item) => item.id !== id)] : items
+}
+
+/** Regler mit Symbolen an beiden Enden (z. B. Mond und Sonne). */
 function SliderField({
   label,
   value,
@@ -65,8 +72,8 @@ function SliderField({
   label: string
   value: number
   display: string
-  iconStart: string
-  iconEnd: string
+  iconStart: ReactNode
+  iconEnd: ReactNode
   onChange: (value: number) => void
   onCommit: () => void
 }) {
@@ -99,7 +106,46 @@ function SliderField({
   )
 }
 
-/** Kleine SVG-Icons, damit die Modal-Koepfe ohne Icon-Bibliothek auskommen. */
+/* Kleine SVGs statt Emojis - die Regler wirken dadurch gleichmaessiger. */
+function MoonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function SunIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** Tempo langsam: Nadel links im Bogen. */
+function GaugeLowIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M4 17a8 8 0 1 1 16 0" strokeLinecap="round" />
+      <path d="m12 17 4-6" strokeLinecap="round" />
+      <circle cx="12" cy="17" r="1.4" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** Tempo schnell: Nadel rechts im Bogen. */
+function GaugeHighIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M4 17a8 8 0 1 1 16 0" strokeLinecap="round" />
+      <path d="m12 17 6-3" strokeLinecap="round" />
+      <circle cx="12" cy="17" r="1.4" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
 function InfoIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -110,22 +156,10 @@ function InfoIcon() {
   )
 }
 
-function BrowseIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <rect x="3" y="4" width="7" height="7" rx="2" />
-      <rect x="14" y="4" width="7" height="7" rx="2" />
-      <rect x="3" y="15" width="7" height="5" rx="2" />
-      <rect x="14" y="15" width="7" height="5" rx="2" />
-    </svg>
-  )
-}
-
 export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps) {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
 
   const [effect, setEffect] = useState(status?.led.effect || 'rainbow')
   /** Letzter Effekt, der nicht "off" war - fuer den Schalter in der Ringmitte. */
@@ -147,12 +181,8 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
   const [fgBright, setFgBright] = useState(200)
   const [bgBright, setBgBright] = useState(40)
 
-  const [browseOpen, setBrowseOpen] = useState(false)
-  const [browseTab, setBrowseTab] = useState<BrowseTab>('effects')
-  const [browseEffect, setBrowseEffect] = useState(effect)
-  const [browsePalette, setBrowsePalette] = useState(palette)
+  const [libraryTab, setLibraryTab] = useState<LibraryTab>('effects')
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const detailsRef = useRef<HTMLElement | null>(null)
 
   // Beim Oeffnen die gespeicherten $LED/...-Werte laden. Waehrend der Laufzeit
   // arbeitet der Editor rein lokal und sendet nur die geaenderten Felder.
@@ -208,27 +238,21 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client])
 
-  // Escape schliesst nur das Browse-Modal, nicht den ganzen Editor.
+  // Escape schliesst das Feineinstellungs-Modal, nicht das ganze LED-Modal.
   useEffect(() => {
-    if (!browseOpen) return
+    if (!detailsOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setBrowseOpen(false)
+      if (event.key === 'Escape') setDetailsOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [browseOpen])
-
-  useEffect(() => {
-    if (detailsOpen) detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [detailsOpen])
 
   async function push(patch: LedParams, label: string) {
     setBusy(label)
     setError(null)
-    setMessage(null)
     try {
       await client.setLed(patch)
-      setMessage(`${label} übernommen`)
       onChanged()
     } catch (err) {
       setError(`${label}: ${err instanceof Error ? err.message : String(err)}`)
@@ -238,10 +262,15 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
   }
 
   /** Effekt waehlen und merken (fuer den Ein-/Ausschalter). */
-  function chooseEffect(next: string, label = 'Effekt') {
+  function chooseEffect(next: string) {
     setEffect(next)
     if (next !== 'off') setLastEffect(next)
-    void push({ effect: next }, label)
+    void push({ effect: next }, 'Effekt')
+  }
+
+  function choosePalette(next: string) {
+    setPalette(next)
+    void push({ palette: next }, 'Palette')
   }
 
   /**
@@ -252,42 +281,22 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
    * Effekt und stellt ihn wieder her.
    */
   function togglePower() {
-    chooseEffect(effect === 'off' ? lastEffect : 'off', effect === 'off' ? 'LEDs an' : 'LEDs aus')
-  }
-
-  function openBrowse(tab: BrowseTab = 'effects') {
-    setBrowseEffect(effect)
-    setBrowsePalette(palette)
-    setBrowseTab(tab)
-    setBrowseOpen(true)
-  }
-
-  /** Vorschau im Browse-Modal uebernehmen und das Modal schliessen. */
-  function applyBrowse() {
-    if (browseTab === 'effects') {
-      chooseEffect(browseEffect, 'Effekt')
-    } else {
-      setPalette(browsePalette)
-      void push({ palette: browsePalette }, 'Palette')
-    }
-    setBrowseOpen(false)
+    chooseEffect(effect === 'off' ? lastEffect : 'off')
   }
 
   /** Hook fuer den jeweiligen Maschinenzustand setzen (Live, ohne Flash). */
   function chooseHook(kind: 'run' | 'idle', value: string) {
-    const label = kind === 'run' ? 'Während des Spiels' : 'Im Leerlauf'
+    const label = kind === 'run' ? 'Spiel-Hook' : 'Leerlauf-Hook'
     if (kind === 'run') setRunEffect(value)
     else setIdleEffect(value)
     void push(kind === 'run' ? { runeffect: value } : { idleeffect: value }, label)
   }
 
   const current = useMemo(() => findEffect(effect), [effect])
-  const currentPalette = useMemo(() => findPalette(palette), [palette])
-  const previewEffect = useMemo(() => findEffect(browseEffect), [browseEffect])
-  const palettePreviewEffect = previewEffect.colorSource === 'palette' ? browseEffect : 'rainbow'
+  const sortedEffects = useMemo(() => moveToFront(LED_EFFECTS, effect), [effect])
+  const sortedPalettes = useMemo(() => moveToFront(LED_PALETTES, palette), [palette])
 
   // Was der Effekt ueberhaupt benutzt - danach richtet sich die Anzeige.
-  const usesPalette = current.colorSource === 'palette'
   const usesColor = current.colorSource === 'color' || current.colorSource === 'both'
   const usesColor2 = current.colorSource === 'both'
 
@@ -300,168 +309,265 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
     ? { start: '◦', end: '● ● ●' }
     : { start: '▁', end: '▉' }
 
-  const machineState = status?.state ?? ''
-  const runStateActive = /^(Run|Jog|Home)/.test(machineState)
-  const idleStateActive = /^(Idle|Hold)/.test(machineState)
-  const activeEffect = status?.led.active || effect
-  const overrideLabel =
-    status?.led.override === 'run'
-      ? 'Spiel-Hook aktiv'
-      : status?.led.override === 'idle'
-        ? 'Leerlauf-Hook aktiv'
-        : status?.led.override === 'quiet'
-          ? 'Still Sands: LEDs aus'
-          : null
-
   return (
-    <>
-      <div
-        className="modal-backdrop"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) onClose()
-        }}
-      >
-        <div className="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="led-title">
-          <div className="modal__head">
-            <div>
-              <p className="eyebrow">Licht</p>
-              <h2 id="led-title" className="modal__title">
-                LED-Steuerung
-              </h2>
-              <p className="panel-subtitle">Effekt, Palette und Hooks wirken sofort – ohne Flash-Schreiben.</p>
-            </div>
-            <div className="led-head-actions">
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <div className="modal modal--wide" role="dialog" aria-modal="true" aria-label="LED-Steuerung">
+        <div className="modal__head modal__head--actions">
+          <div className="led-head-actions">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Feineinstellungen öffnen"
+              title="Feineinstellungen"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen(true)}
+            >
+              <InfoIcon />
+            </button>
+            <button type="button" className="icon-button" aria-label="LED-Steuerung schließen" onClick={onClose}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div className="modal__body">
+          {/* Ring ist gleichzeitig Live-Vorschau fuer Effekt + Palette. */}
+          <section className="led-current-card" aria-label="LED-Vorschau">
+            <LedRing
+              effect={effect}
+              palette={palette}
+              color={color}
+              color2={color2}
+              brightness={PREVIEW_BRIGHTNESS}
+              speed={speed}
+              intensity={intensity}
+              count={24}
+            >
               <button
                 type="button"
-                className="icon-button"
-                aria-label="Feineinstellungen anzeigen"
-                title="Feineinstellungen"
-                aria-expanded={detailsOpen}
-                onClick={() => setDetailsOpen((open) => !open)}
+                className="led-preview__core led-preview__power"
+                onClick={() => togglePower()}
+                disabled={busy !== null}
+                aria-label={effect === 'off' ? 'LEDs einschalten' : 'LEDs ausschalten'}
+                title={effect === 'off' ? 'Einschalten' : 'Ausschalten'}
               >
-                <InfoIcon />
+                {effect === 'off' ? (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4" />
+                    <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" strokeLinecap="round" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <path d="M18.4 6.6a9 9 0 1 1-12.8 0" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M12 3v9" strokeLinecap="round" />
+                  </svg>
+                )}
+                <span className="led-preview__label">{effect === 'off' ? 'Aus' : 'An'}</span>
               </button>
-              <button type="button" className="icon-button" aria-label="LED-Steuerung schließen" onClick={onClose}>
+            </LedRing>
+          </section>
+
+          {/* Effekte und Paletten direkt im Editor - ein Tippen genuegt. */}
+          <section className="led-library" aria-label="Effekte und Paletten">
+            <div className="led-library__tabs" role="tablist" aria-label="Kategorie wählen">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={libraryTab === 'effects'}
+                className={`led-library__tab${libraryTab === 'effects' ? ' is-active' : ''}`}
+                onClick={() => setLibraryTab('effects')}
+              >
+                Effekte
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={libraryTab === 'palettes'}
+                className={`led-library__tab${libraryTab === 'palettes' ? ' is-active' : ''}`}
+                onClick={() => setLibraryTab('palettes')}
+              >
+                Paletten
+              </button>
+            </div>
+
+            <div
+              className="led-library__list"
+              role="radiogroup"
+              aria-label={libraryTab === 'effects' ? 'Effekt wählen' : 'Palette wählen'}
+            >
+              {libraryTab === 'effects'
+                ? sortedEffects.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={option.id === effect}
+                      className={`led-effect${option.id === effect ? ' led-effect--on' : ''}`}
+                      onClick={() => chooseEffect(option.id)}
+                    >
+                      <span className="led-effect__preview" aria-hidden="true">
+                        <LedRing
+                          className="led-preview__ring--mini"
+                          effect={option.id}
+                          palette={palette}
+                          color={color}
+                          color2={color2}
+                          brightness={PREVIEW_BRIGHTNESS}
+                          speed={speed}
+                          intensity={intensity}
+                          count={12}
+                          refreshMs={THUMB_REFRESH_MS}
+                        />
+                      </span>
+                      <span className="led-effect__text">
+                        <strong>{option.label}</strong>
+                      </span>
+                      {option.id === effect && <span className="led-effect__check" aria-hidden="true">✓</span>}
+                    </button>
+                  ))
+                : sortedPalettes.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={option.id === palette}
+                      className={`led-palette${option.id === palette ? ' led-palette--on' : ''}`}
+                      onClick={() => choosePalette(option.id)}
+                    >
+                      <span className="led-palette__strip" aria-hidden="true">
+                        {option.colors.map((value, index) => (
+                          <i key={index} style={{ background: value }} />
+                        ))}
+                      </span>
+                      <span className="led-palette__name">{option.label}</span>
+                      {option.id === palette && <span className="led-effect__check" aria-hidden="true">✓</span>}
+                    </button>
+                  ))}
+            </div>
+          </section>
+
+          <div className="led-section-head">
+            <h3>Regler</h3>
+          </div>
+
+          <div className="led-sliders">
+            <SliderField
+              label="Helligkeit"
+              value={brightnessPercent}
+              display={`${brightnessPercent} %`}
+              iconStart={<MoonIcon />}
+              iconEnd={<SunIcon />}
+              onChange={(next) => setBrightness(Math.round(next * 2.55))}
+              onCommit={() => void push({ brightness }, 'Helligkeit')}
+            />
+
+            <SliderField
+              label={current.speedHint ? `Tempo (${current.speedHint})` : 'Tempo'}
+              value={speedPercent}
+              display={String(speed)}
+              iconStart={<GaugeLowIcon />}
+              iconEnd={<GaugeHighIcon />}
+              onChange={(next) => setSpeed(clampNumber(Math.round(1 + (next / 100) * 254), 1, 255))}
+              onCommit={() => void push({ speed }, 'Tempo')}
+            />
+
+            {current.intensityLabel && (
+              <SliderField
+                label={current.intensityLabel}
+                value={intensityPercent}
+                display={String(intensity)}
+                iconStart={intensityIcons.start}
+                iconEnd={intensityIcons.end}
+                onChange={(next) => setIntensity(Math.round(next * 2.55))}
+                onCommit={() => void push({ intensity }, current.intensityLabel ?? 'Intensität')}
+              />
+            )}
+          </div>
+
+          {(usesColor || usesColor2) && (
+            <>
+              <div className="led-section-head">
+                <h3>Farbe</h3>
+              </div>
+
+              <div className="led-grid">
+                {usesColor && (
+                  <label className="field">
+                    <span>Farbe</span>
+                    <span className="color-field">
+                      <input
+                        type="color"
+                        value={color}
+                        aria-label="LED-Farbe"
+                        onChange={(event) => {
+                          const next = normalizeHex(event.target.value, DEFAULT_COLOR)
+                          setColor(next)
+                          void push({ color: next.slice(1) }, 'Farbe')
+                        }}
+                      />
+                      <code>{color.toUpperCase()}</code>
+                    </span>
+                  </label>
+                )}
+
+                {usesColor2 && (
+                  <label className="field">
+                    <span>Zweitfarbe</span>
+                    <span className="color-field">
+                      <input
+                        type="color"
+                        value={color2}
+                        aria-label="LED-Zweitfarbe"
+                        onChange={(event) => {
+                          const next = normalizeHex(event.target.value, DEFAULT_COLOR2)
+                          setColor2(next)
+                          void push({ color2: next.slice(1) }, 'Zweitfarbe')
+                        }}
+                      />
+                      <code>{color2.toUpperCase()}</code>
+                    </span>
+                  </label>
+                )}
+              </div>
+            </>
+          )}
+
+          {loading && <p className="hint">Einstellungen werden geladen …</p>}
+          {error && <p className="notice notice--error">{error}</p>}
+        </div>
+      </div>
+
+      {/* Feineinstellungen als eigenes Modal ueber dem LED-Editor. */}
+      {detailsOpen && (
+        <div
+          className="modal-backdrop modal-backdrop--nested"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setDetailsOpen(false)
+          }}
+        >
+          <div className="modal modal--wide" role="dialog" aria-modal="true" aria-label="LED-Feineinstellungen">
+            <div className="modal__head">
+              <h2 className="modal__title">Feineinstellungen</h2>
+              <button type="button" className="icon-button" aria-label="Feineinstellungen schließen" onClick={() => setDetailsOpen(false)}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                   <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
                 </svg>
               </button>
             </div>
-          </div>
 
-          <div className="modal__body">
-            {/* Kompakte Startansicht: nur die aktuelle Auswahl statt 39 Zeilen. */}
-            <section className="led-current-card" aria-label="Aktueller LED-Effekt">
-              <div className="led-current-card__ring">
-                <LedRing
-                  effect={effect}
-                  palette={palette}
-                  color={color}
-                  color2={color2}
-                  brightness={brightness}
-                  speed={speed}
-                  intensity={intensity}
-                  count={24}
-                >
-                  <button
-                    type="button"
-                    className="led-preview__core led-preview__power"
-                    onClick={() => void togglePower()}
-                    disabled={busy !== null}
-                    aria-label={effect === 'off' ? 'LEDs einschalten' : 'LEDs ausschalten'}
-                    title={effect === 'off' ? 'Einschalten' : 'Ausschalten'}
-                  >
-                    {effect === 'off' ? (
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                        <circle cx="12" cy="12" r="4" />
-                        <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" strokeLinecap="round" />
-                      </svg>
-                    ) : (
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                        <path d="M18.4 6.6a9 9 0 1 1-12.8 0" strokeLinecap="round" strokeLinejoin="round" />
-                        <path d="M12 3v9" strokeLinecap="round" />
-                      </svg>
-                    )}
-                    <span className="led-preview__label">{effect === 'off' ? 'Aus' : 'An'}</span>
-                  </button>
-                </LedRing>
-              </div>
-
-              <div className="led-current-card__info">
-                <span className="eyebrow">Aktuell</span>
-                <strong>{current.label}</strong>
-                <p>{current.description}</p>
-                <div className="led-current-card__chips">
-                  {usesPalette && (
-                    <button
-                      type="button"
-                      className="led-chip led-chip--button"
-                      onClick={() => openBrowse('palettes')}
-                      title="Palette wechseln"
-                    >
-                      <span className="led-chip__dots" aria-hidden="true">
-                        {currentPalette.colors.slice(0, 5).map((value, index) => (
-                          <i key={index} style={{ background: value }} />
-                        ))}
-                      </span>
-                      {currentPalette.label}
-                    </button>
-                  )}
-                  {overrideLabel && <span className="led-chip led-chip--warn">{overrideLabel}</span>}
-                  {activeEffect !== effect && <span className="led-chip">Sichtbar: {effectLabel(activeEffect)}</span>}
-                </div>
-                <button type="button" className="touch-button led-browse-button" onClick={() => openBrowse('effects')}>
-                  <BrowseIcon />
-                  Effekte & Paletten durchsuchen
-                </button>
-              </div>
-            </section>
-
-            {/* "While playing" / "while idle" - anklickbar, aber im "i" einstellbar. */}
-            <div className="led-hook-grid" aria-label="LED-Modus je Zustand">
-              <button
-                type="button"
-                className={`led-hook-card${runStateActive ? ' led-hook-card--active' : ''}`}
-                onClick={() => setDetailsOpen(true)}
-              >
-                <span className="led-hook-card__state">
-                  <i aria-hidden="true" />
-                  Während des Spiels
-                </span>
-                <strong>{hookEffectLabel(runEffect)}</strong>
-                <small>Beim Start des Musters</small>
-              </button>
-              <button
-                type="button"
-                className={`led-hook-card${idleStateActive ? ' led-hook-card--active' : ''}`}
-                onClick={() => setDetailsOpen(true)}
-              >
-                <span className="led-hook-card__state">
-                  <i aria-hidden="true" />
-                  Im Leerlauf
-                </span>
-                <strong>{hookEffectLabel(idleEffect)}</strong>
-                <small>Nach Ende oder Stopp</small>
-              </button>
-            </div>
-
-            {detailsOpen && (
-              <section className="led-details" ref={detailsRef} aria-label="LED-Feineinstellungen">
-                <div className="led-details__head">
-                  <div>
-                    <p className="eyebrow">Feineinstellungen</p>
-                    <h3>Zustände & Kugel</h3>
-                  </div>
-                  <button type="button" className="icon-button" aria-label="Feineinstellungen schließen" onClick={() => setDetailsOpen(false)}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                      <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
-                    </svg>
-                  </button>
-                </div>
-
+            <div className="modal__body">
+              <div className="led-details">
                 <div className="led-details__group">
-                  <p className="led-details__label">Während des Spiels (Run/Jog/Home)</p>
+                  <p className="led-details__label">Während des Spiels</p>
                   <select
                     className="select-field"
                     value={runEffect}
@@ -474,11 +580,10 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
                       </option>
                     ))}
                   </select>
-                  <p className="led-details__hint">Effekt, der beim Start eines Musters übernimmt. „Kein Wechsel“ lässt die manuelle Wahl stehen.</p>
                 </div>
 
                 <div className="led-details__group">
-                  <p className="led-details__label">Im Leerlauf (Idle/Hold)</p>
+                  <p className="led-details__label">Im Leerlauf</p>
                   <select
                     className="select-field"
                     value={idleEffect}
@@ -491,12 +596,10 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
                       </option>
                     ))}
                   </select>
-                  <p className="led-details__hint">„Aus“ dimmt die LEDs im Leerlauf komplett; „Kein Wechsel“ behält den aktuellen Effekt.</p>
                 </div>
 
                 <div className="led-section-head">
                   <h3>Kugel-Effekt</h3>
-                  <span>nur bei „Kugel“ sichtbar</span>
                 </div>
 
                 <div className="led-grid">
@@ -559,8 +662,8 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
                     label="Kugel-Helligkeit"
                     value={Math.round((fgBright / 255) * 100)}
                     display={String(fgBright)}
-                    iconStart="🌙"
-                    iconEnd="☀️"
+                    iconStart={<MoonIcon />}
+                    iconEnd={<SunIcon />}
                     onChange={(next) => setFgBright(Math.round(next * 2.55))}
                     onCommit={() => void push({ fgbright: fgBright }, 'Kugel-Helligkeit')}
                   />
@@ -568,252 +671,18 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
                     label="Hintergrund-Helligkeit"
                     value={Math.round((bgBright / 255) * 100)}
                     display={String(bgBright)}
-                    iconStart="🌙"
-                    iconEnd="☀️"
+                    iconStart={<MoonIcon />}
+                    iconEnd={<SunIcon />}
                     onChange={(next) => setBgBright(Math.round(next * 2.55))}
                     onCommit={() => void push({ bgbright: bgBright }, 'Hintergrund-Helligkeit')}
                   />
                 </div>
-              </section>
-            )}
-
-            <div className="led-section-head">
-              <h3>Regler</h3>
-              <span>{current.intensityLabel ? '2 Regler' : 'Tempo & Helligkeit'}</span>
-            </div>
-
-            <div className="led-sliders">
-              <SliderField
-                label="Helligkeit"
-                value={brightnessPercent}
-                display={`${brightnessPercent} %`}
-                iconStart="🌙"
-                iconEnd="☀️"
-                onChange={(next) => setBrightness(Math.round(next * 2.55))}
-                onCommit={() => void push({ brightness }, 'Helligkeit')}
-              />
-
-              <SliderField
-                label={current.speedHint ? `Tempo (${current.speedHint})` : 'Tempo'}
-                value={speedPercent}
-                display={String(speed)}
-                iconStart="🐢"
-                iconEnd="🐇"
-                onChange={(next) => setSpeed(clampNumber(Math.round(1 + (next / 100) * 254), 1, 255))}
-                onCommit={() => void push({ speed }, 'Tempo')}
-              />
-
-              {current.intensityLabel && (
-                <SliderField
-                  label={current.intensityLabel}
-                  value={intensityPercent}
-                  display={String(intensity)}
-                  iconStart={intensityIcons.start}
-                  iconEnd={intensityIcons.end}
-                  onChange={(next) => setIntensity(Math.round(next * 2.55))}
-                  onCommit={() => void push({ intensity }, current.intensityLabel ?? 'Intensität')}
-                />
-              )}
-            </div>
-
-            {(usesColor || usesColor2) && (
-              <>
-                <div className="led-section-head">
-                  <h3>Farbe</h3>
-                  <span>{usesColor2 ? 'zwei Farben' : 'eine Farbe'}</span>
-                </div>
-
-                <div className="led-grid">
-                  {usesColor && (
-                    <label className="field">
-                      <span>Farbe</span>
-                      <span className="color-field">
-                        <input
-                          type="color"
-                          value={color}
-                          aria-label="LED-Farbe"
-                          onChange={(event) => {
-                            const next = normalizeHex(event.target.value, DEFAULT_COLOR)
-                            setColor(next)
-                            void push({ color: next.slice(1) }, 'Farbe')
-                          }}
-                        />
-                        <code>{color.toUpperCase()}</code>
-                      </span>
-                      <small>Für „{current.label}" verwendet.</small>
-                    </label>
-                  )}
-
-                  {usesColor2 && (
-                    <label className="field">
-                      <span>Zweitfarbe</span>
-                      <span className="color-field">
-                        <input
-                          type="color"
-                          value={color2}
-                          aria-label="LED-Zweitfarbe"
-                          onChange={(event) => {
-                            const next = normalizeHex(event.target.value, DEFAULT_COLOR2)
-                            setColor2(next)
-                            void push({ color2: next.slice(1) }, 'Zweitfarbe')
-                          }}
-                        />
-                        <code>{color2.toUpperCase()}</code>
-                      </span>
-                      <small>Zweite Farbe für Verlauf und Wechsel.</small>
-                    </label>
-                  )}
-                </div>
-              </>
-            )}
-
-            {loading && <p className="hint">Einstellungen werden geladen …</p>}
-            {message && <p className="notice notice--ok">{message}</p>}
-            {error && <p className="notice notice--error">{error}</p>}
-            <p className="hint">
-              Hinweis: Die Firmware hat keinen eigenen Ein-/Ausschalter für LEDs. „LEDs aus" setzt den Effekt auf
-              <code> off</code>. Die Hooks wechseln erst beim nächsten Start oder Stopp.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Eigenes Browse-Modal: Liste mit Standbildern, eine animierte Vorschau. */}
-      {browseOpen && (
-        <div
-          className="modal-backdrop modal-backdrop--nested"
-          role="presentation"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setBrowseOpen(false)
-          }}
-        >
-          <div className="modal modal--wide led-browse" role="dialog" aria-modal="true" aria-labelledby="led-browse-title">
-            <div className="modal__head">
-              <div>
-                <p className="eyebrow">Bibliothek</p>
-                <h2 id="led-browse-title" className="modal__title">
-                  Effekte & Paletten
-                </h2>
-                <p className="panel-subtitle">Antippen zum Ansehen, dann übernehmen.</p>
               </div>
-              <button type="button" className="icon-button" aria-label="Auswahl schließen" onClick={() => setBrowseOpen(false)}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
-                </svg>
-              </button>
-            </div>
-
-            <div className="led-browse__tabs" role="tablist" aria-label="Kategorie wählen">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={browseTab === 'effects'}
-                className={`led-browse__tab${browseTab === 'effects' ? ' is-active' : ''}`}
-                onClick={() => setBrowseTab('effects')}
-              >
-                Effekte
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={browseTab === 'palettes'}
-                className={`led-browse__tab${browseTab === 'palettes' ? ' is-active' : ''}`}
-                onClick={() => setBrowseTab('palettes')}
-              >
-                Paletten
-              </button>
-            </div>
-
-            <div className="led-browse__body">
-              {browseTab === 'effects' ? (
-                <div className="led-browse__list" role="radiogroup" aria-label="Effekt wählen">
-                  {LED_EFFECTS.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={option.id === browseEffect}
-                      className={`led-effect${option.id === browseEffect ? ' led-effect--on' : ''}`}
-                      onClick={() => setBrowseEffect(option.id)}
-                    >
-                      <span className="led-effect__preview" aria-hidden="true">
-                        <LedRing
-                          className="led-preview__ring--mini"
-                          effect={option.id}
-                          palette={browsePalette}
-                          color={color}
-                          color2={color2}
-                          brightness={255}
-                          speed={speed}
-                          intensity={intensity}
-                          count={12}
-                          snapshot
-                        />
-                      </span>
-                      <span className="led-effect__text">
-                        <strong>{option.label}</strong>
-                        <small>{option.description}</small>
-                      </span>
-                      {option.id === browseEffect && <span className="led-effect__check" aria-hidden="true">✓</span>}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="led-browse__list" role="radiogroup" aria-label="Palette wählen">
-                  {LED_PALETTES.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={option.id === browsePalette}
-                      className={`led-palette${option.id === browsePalette ? ' led-palette--on' : ''}`}
-                      onClick={() => setBrowsePalette(option.id)}
-                    >
-                      <span className="led-palette__strip" aria-hidden="true">
-                        {option.colors.map((value, index) => (
-                          <i key={index} style={{ background: value }} />
-                        ))}
-                      </span>
-                      <span className="led-palette__name">{option.label}</span>
-                      {option.id === browsePalette && <span className="led-effect__check" aria-hidden="true">✓</span>}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="led-browse__preview" aria-label="Animierte LED-Vorschau" role="img">
-                <LedRing
-                  effect={browseTab === 'effects' ? browseEffect : palettePreviewEffect}
-                  palette={browsePalette}
-                  color={color}
-                  color2={color2}
-                  brightness={brightness}
-                  speed={speed}
-                  intensity={intensity}
-                  count={24}
-                />
-                <strong>{browseTab === 'effects' ? previewEffect.label : findPalette(browsePalette).label}</strong>
-                <small>{browseTab === 'effects' ? previewEffect.description : 'Farben der Palette im gewählten Effekt'}</small>
-              </div>
-            </div>
-
-            <div className="led-browse__footer">
-              <button type="button" className="touch-button" onClick={() => setBrowseOpen(false)}>
-                Abbrechen
-              </button>
-              <button
-                type="button"
-                className="touch-button touch-button--primary"
-                disabled={busy !== null}
-                onClick={applyBrowse}
-              >
-                {browseTab === 'effects' ? 'Effekt übernehmen' : 'Palette übernehmen'}
-              </button>
             </div>
           </div>
         </div>
       )}
-    </>
+    </div>
   )
 }
 

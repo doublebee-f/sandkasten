@@ -188,18 +188,20 @@ describe('LED-Editor-Oberflaeche', () => {
     led: { effect: 'rainbow', active: 'off', brightness: 80, rgbw: false, override: 'idle' },
   } as unknown as SandStatus
 
-  it('zeigt nur die aktuelle Auswahl und die beiden Zustands-Modi', () => {
+  it('zeigt die Effektliste mit Live-Vorschau und den gewaehlten Effekt zuerst', () => {
     const html = renderToString(createElement(LedEditor, { client, status, onClose: () => {}, onChanged: () => {} }))
-    expect(html).toContain('Aktuell')
+    expect(html).toContain('Feineinstellungen öffnen')
+    expect(html).toContain('led-library__list')
+    expect(html).toContain('led-effect__preview')
     expect(html).toContain('Regenbogen')
-    expect(html).toContain('Während des Spiels')
-    expect(html).toContain('Im Leerlauf')
-    expect(html).toContain('Effekte &amp; Paletten durchsuchen')
-    expect(html).toContain('Feineinstellungen anzeigen')
-    expect(html).toContain('Leerlauf-Hook aktiv')
-    // Die alten Listen und das Browse-Modal bleiben bis zum Oeffnen verborgen.
-    expect(html).not.toContain('led-effect-list')
-    expect(html).not.toContain('led-browse__list')
+    expect(html.indexOf('led-effect--on')).toBeLessThan(html.indexOf('>Aus<'))
+    // Keine Textinfos in der Vorschau, keine Toast-Meldungen, kein offenes
+    // Feineinstellungs-Modal und keine Bedien-Anleitungen.
+    expect(html).not.toContain('Aktuell')
+    expect(html).not.toContain('übernommen')
+    expect(html).not.toContain('LED-Feineinstellungen')
+    expect(html).not.toContain('led-hook-card')
+    expect(html).not.toContain('Antippten zum Ansehen')
     expect(html).not.toContain('led-details__group')
   })
 })
