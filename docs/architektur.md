@@ -78,12 +78,11 @@ sequenceDiagram
 
 ### Die Entscheidungen, die noch offen sind
 
-1. **Homing:** Sensor/Endschalter oder Crash gegen den Anschlag?
-2. **Not-Aus:** Beschaltung und Wirkung.
-3. **API-Passwort** und **GPLv3-Freigabe**.
-4. **SD-Kartengröße / FAT32** (kurz im Meeting bestätigen).
+Homing, Not-Aus, API-Passwort, GPLv3 und SD-Kartengröße stehen als einzige
+Liste in [`entscheidungen.md`](entscheidungen.md), Abschnitt „Noch offen".
 
-> Diese und alle weiteren Werte stehen als ausfüllbare Checkliste in `hardware.md`; das Entscheidungsprotokoll ist `entscheidungen.md`. Die verbindliche Pin-Quelle ist [`hardware/fluidnc/config.yaml`](../hardware/fluidnc/config.yaml).
+> Die ausfüllbaren Werte stehen in `hardware.md`; die verbindliche Pin-Quelle
+> ist [`hardware/fluidnc/config.yaml`](../hardware/fluidnc/config.yaml).
 
 ### Inhaltsverzeichnis
 
@@ -354,13 +353,9 @@ Die Firmware-Konfiguration ist die **Übersetzungsstelle** zwischen Schaltplan u
 
 **Festgelegt** sind Board, Treiber, LEDs und Poti-Funktionen (siehe `hardware.md` und Abschnitt 7.2). Die Pins stehen in `config.yaml`.
 
-**Noch offen:**
-
-1. **Homing-Verfahren** (Sensor/Endschalter vs. Crash) und damit Endschalter-Typ/-Beschaltung.
-2. **Not-Aus** (Beschaltung, Ort, Wirkung).
-3. **TMC2209-Strom** (Vref/Sense) und Microstepping-Stufe.
-4. **SD-Kartengröße** und FAT32-Bestätigung.
-5. **Poti-Beschaltung** (Pull-Ups/Treiberstufe auf den Config-Eingängen prüfen) und Kalibrierung der mV-Grenzen.
+**Noch offen:** Homing, Not-Aus, TMC2209-Einstellungen, SD-Kartengröße und
+Poti-Kalibrierung stehen als einzige Liste in
+[`entscheidungen.md`](entscheidungen.md), Abschnitt „Noch offen".
 
 ### 3.9 Firmware-Build & Testkonfiguration
 

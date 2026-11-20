@@ -161,16 +161,10 @@ Details und Abnahme: `sicherheit.md`.
 
 ## 9. Offene Hardware-Punkte
 
-| Punkt | Status | Zuständig |
-|---|---|---|
-| Homing: Sensor/Anschlag | offen (Team-Meeting) | Mechanik + Elektronik |
-| Endschalter-Typ (NO/NC), Montage, Beschaltung | offen | Elektronik |
-| Not-Aus: Beschaltung, Ort, Wirkung | offen (Team-Meeting) | Elektronik + alle |
-| Poti-Pins prüfen und kalibrieren | offen | Elektronik |
-| TMC2209: Microstepping und Strom (Vref) | offen | Elektronik |
-| SD-Kartengröße/FAT32 | offen | Elektronik + Software |
-| LED-Netzteil, Sicherung, Level-Shifter | offen | Elektronik |
-| Mechanikwerte und Kalibrierung | offen | Mechanik |
+Die hardwarebezogenen offenen Punkte stehen als einzige Liste in
+[`entscheidungen.md`](entscheidungen.md), Abschnitt „Noch offen". Die konkreten
+Messwerte bleiben oben in Abschnitt 3 als Platzhalter stehen und werden dort
+nachgetragen.
 
 ## 10. Verweise
 

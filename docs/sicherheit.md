@@ -17,11 +17,10 @@ Watchdog, OTA während Job, Not-Aus) steht in `architektur.md`, Abschnitt 6.
 
 ## Noch zu klären
 
-- [ ] **Sicherheitskonzept:** Not-Aus + mechanische Endanschläge + Strombegrenzung — wer verantwortet was?
-- [ ] **Achs-Benennung** verbindlich: X = θ (Rotation), Y = ρ (Radial) — in Doku, Code, Schaltplan und `config.yaml` gleich.
-- [ ] **Ein-Controller-Prinzip** bestätigen: kein Raspberry Pi, kein zweiter ESP32, kein WLED.
-- [ ] **Abnahmekriterien:** Wann gilt der Tisch als funktionsfähig? Genauigkeit, Wiederholbarkeit.
-- [ ] **Referenz-Testmuster:** Welches Muster nutzen wir zum Einfahren/Abnehmen?
+Sicherheitskonzept, Achs-Benennung, Abnahmekriterien und Referenz-Testmuster
+stehen als einzige Liste in [`entscheidungen.md`](entscheidungen.md),
+Abschnitt „Noch offen". Das Ein-Controller-Prinzip ist bereits entschieden
+(siehe `architektur.md`, Abschnitt 7.1).
 
 ## Verweise
 

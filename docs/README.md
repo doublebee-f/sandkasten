@@ -46,7 +46,8 @@ Schreibtisch-Aufbau da; für den Tisch gilt immer `config.yaml`.
 
 Neue `.md`-Dateien bitte hier unter `docs/` anlegen, nicht in Unterordnern von
 `hardware/` oder `src/`. Verschachtelte FluidNC-Upstream-Dokus bleiben Teil der
-Firmware-Arbeitskopie.
+Firmware-Arbeitskopie. `docs/firmware/` enthält englische Upstream-Texte; die
+deutschen Hinweise stehen in den übrigen Dateien.
 
 ## Pin-Quelle — bitte beachten
 

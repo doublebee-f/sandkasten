@@ -148,17 +148,10 @@ sequenceDiagram
 
 ## 8. Was wir vom Team brauchen
 
-| Thema | Von wem | Warum die Software das braucht | Status |
-|---|---|---|---|
-| **Geometriewerte** (Weg pro Umdrehung, Radialhub, Übersetzung) | Mechanik | Ohne sie kann kein Muster in Bewegung übersetzt werden | offen |
-| **Schritte pro Millimeter** (gemessen) | Mechanik + Elektronik | Bestimmt die Genauigkeit jeder Bewegung | offen |
-| **Verfahrwege und Endanschläge** | Mechanik | Sicherheitsgrenzen für die Software | offen |
-| **Referenzfahrt / Nullpunkt** | Mechanik + Elektronik | Startpunkt nach jedem Einschalten | offen |
-| **Not-Aus-Konzept** | Elektronik | Sicherheit darf nicht von der Software abhängen | offen |
-| **Signalfestlegung** (Schaltplan ↔ Firmware-Konfiguration) | Elektronik | Widerspruchsfreie Schnittstelle | offen |
-| **Lizenz- und Weitergabefrage** | Team | Wir bauen auf Open-Source-Projekten auf | offen |
+Die Punkte, die wir vom Team brauchen, stehen als einzige Liste in
+[`entscheidungen.md`](entscheidungen.md), Abschnitt „Noch offen".
 
-> **Sprechnotiz:** „Das ist keine lange Wunschliste, sondern der kleinste gemeinsame Nenner. Wenn wir diese sieben Punkte klären, kann die Software parallel zu euch weiterarbeiten.“
+> **Sprechnotiz:** „Das ist keine lange Wunschliste, sondern der kleinste gemeinsame Nenner. Wenn wir diese offenen Punkte klären, kann die Software parallel zu euch weiterarbeiten.“
 
 ---
 

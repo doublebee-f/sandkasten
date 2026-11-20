@@ -15,14 +15,21 @@ Kurzstatus fürs Meeting. Technische Details stehen in `architektur.md`,
 
 | Thema | Optionen / nächster Schritt | Zuständig | Priorität |
 |---|---|---|---|
-| Homing | Sensor/Endschalter vs. Crash gegen Anschlag | Mechanik + Elektronik | offen (Team-Meeting) |
+| Homing | Sensor/Endschalter vs. Crash gegen Anschlag; Nullpunkt nach Stromausfall | Mechanik + Elektronik | offen (Team-Meeting) |
+| Endschalter | Typ (NO/NC), Montage und Beschaltung — hängt von der Homing-Wahl ab | Elektronik | offen (Team-Meeting) |
+| Verfahrwege / Anschläge | Grenzen vermessen, mechanische Anschläge festlegen | Mechanik | offen (Team-Meeting) |
+| Signalfestlegung | Schaltplan ↔ `config.yaml` widerspruchsfrei abgleichen | Elektronik | offen (Team-Meeting) |
 | Not-Aus | Beschaltung, Ort, Wirkung — muss Motorstrom hardwaremäßig abschalten | Elektronik + alle | offen (Team-Meeting) |
+| Sicherheitskonzept | Not-Aus + mechanische Endanschläge + Strombegrenzung; Verantwortliche festlegen | Elektronik + alle | offen (Team-Meeting) |
+| TMC2209 | Microstepping-Stufe und Strom (Vref/Sense) einstellen | Elektronik | offen (Team-Meeting) |
+| LED-Versorgung | Eigenes Netzteil, Sicherung, Level-Shifter prüfen | Elektronik | offen (Team-Meeting) |
 | API-Passwort | `$Sand/Password` setzen oder offen lassen | Team | offen (Team-Meeting) |
 | Lizenz / GPLv3 | Nur Konzepte, GPL-3.0 akzeptieren oder kommerzielle Lizenz prüfen | Team | offen (Team-Meeting) |
 | SD-Karte | 8/16/32 GB, FAT32 bestätigen | Elektronik + Software | offen (Team-Meeting) |
 | Poti-Hardware | Pins laut `config.yaml` prüfen, mV-Grenzen kalibrieren | Elektronik | offen (Team-Meeting) |
 | Mechanik | Alle `TODO MECHANIK`-Werte vermessen und Kalibrierprotokoll füllen | Mechanik | offen (Team-Meeting) |
 | Abnahme | Kriterien, Referenzmuster, Verantwortliche festlegen | alle | offen (Team-Meeting) |
+| Achs-Benennung | X = θ (Rotation), Y = ρ (Radial) in Doku, Code, Schaltplan und `config.yaml` vereinheitlichen | Mechanik + Software | offen (Team-Meeting) |
 | Basis-URL / Hostname | Feste IP oder mDNS, Tischname festlegen | Software | offen (Team-Meeting) |
 | Timeouts / Backoff | HTTP-Zeiten, Retry-Regel, 503-Backoff festlegen | Software | offen (Team-Meeting) |
 
