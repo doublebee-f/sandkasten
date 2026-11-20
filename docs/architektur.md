@@ -71,14 +71,14 @@ sequenceDiagram
 
 1. **Board:** **MKS-DLC32 V2.1** (ESP32, 4 MB) mit I2SO-Schieberegister.
 2. **LED-Streifen:** **SEZO WS2812B ECO (WS2812E)**, 1 m, 60 LEDs, 5 V, GRB (Datenpin siehe `config.yaml`).
-3. **Motortreiber:** **TMC2209 im Standalone-Betrieb** (Microstepping per Jumper).
+3. **Motortreiber:** **TMC2209 im Standalone-Betrieb** (1/16 Microsteps per Jumper).
 4. **SD-Karte:** **integrierter microSD-Slot** des V2.1 (SPI-Pins siehe `config.yaml`).
 5. **Client:** **ausschließlich eigene Web-App**.
 6. **Potis:** Poti 1 = **LED-Helligkeit**, Poti 2 = **Feedrate-Override** (ADC-Erweiterung implementiert und auf Test-ESP32 geflasht).
 
 ### Die Entscheidungen, die noch offen sind
 
-Homing, Not-Aus, API-Passwort, GPLv3 und SD-Kartengröße stehen als einzige
+Homing, Not-Aus, Verfahrwege, Sicherheitskonzept und Abnahme stehen als einzige
 Liste in [`entscheidungen.md`](entscheidungen.md), Abschnitt „Noch offen".
 
 > Die ausfüllbaren Werte stehen in `hardware.md`; die verbindliche Pin-Quelle
@@ -216,7 +216,7 @@ App sendet `$Sand/Run=/patterns/x.thr` → Firmware öffnet die Datei auf der SD
   "heap": 145000, "heap_min": 98000, "heap_largest": 60000,
   "fw": "v0.2.2", "mcu": "esp32",
   "mac": "a0:b1:c2:d3:e4:f5",
-  "hostname": "DWMP",
+  "hostname": "sandtisch",
   "time": { "epoch": 1718971402, "synced": true, "local": "2026-06-21 14:03:22", "tz": "CET-1CEST" }
 }
 ```
@@ -252,8 +252,8 @@ App sendet `$Sand/Run=/patterns/x.thr` → Firmware öffnet die Datei auf der SD
 ### 2.7 Was wir für S1 festlegen müssen
 
 1. ~~Stack der **eigenen Web-App** (Framework, Build, Hosting)~~ → **entschieden:** TypeScript + React + Vite, browser-only ohne Backend (Abschnitt 3.5).
-2. ~~Polling-Intervall und Backoff-Regeln in der App~~ → **entschieden:** ~1 Hz; 3 s bei `heap_largest` < 20 KB, 8 s bei HTTP 503, 5 s nach Fehlern (Abschnitt 2.4).
-3. Passwort ja/nein, und wie es verteilt wird (**offen** — die App kann optional ein `X-Sand-Key`-Header senden).
+2. ~~Polling-Intervall und Backoff-Regeln in der App~~ → **entschieden:** ~1 Hz; bei anhaltendem Heap-Druck 3 s / 8 s Drosselung (Abschnitt 2.4). Für einzelne fehlgeschlagene Requests zusätzlich Retry-Backoff 500 ms → 1 s → 2 s, max. 3 Retries (Protokoll Nr. 13).
+3. ~~Passwort ja/nein~~ → **entschieden:** kein Passwort im lokalen WLAN; die App kann optional einen `X-Sand-Key`-Header senden (Protokoll Nr. 8).
 4. Umgang mit mehreren Bedienern („wer steuert gerade?“ ist App-Aufgabe; **offen**).
 
 ---
@@ -353,9 +353,10 @@ Die Firmware-Konfiguration ist die **Übersetzungsstelle** zwischen Schaltplan u
 
 **Festgelegt** sind Board, Treiber, LEDs und Poti-Funktionen (siehe `hardware.md` und Abschnitt 7.2). Die Pins stehen in `config.yaml`.
 
-**Noch offen:** Homing, Not-Aus, TMC2209-Einstellungen, SD-Kartengröße und
-Poti-Kalibrierung stehen als einzige Liste in
-[`entscheidungen.md`](entscheidungen.md), Abschnitt „Noch offen".
+**Noch offen:** Homing, Not-Aus, Verfahrwege, Sicherheitskonzept und Abnahme
+stehen als einzige Liste in [`entscheidungen.md`](entscheidungen.md),
+Abschnitt „Noch offen". TMC2209 (1/16), SD-Karte und Poti-Eingänge sind
+entschieden; offen bleiben nur Treiberstrom und mV-Kalibrierung.
 
 ### 3.9 Firmware-Build & Testkonfiguration
 
@@ -568,7 +569,7 @@ Abnahmekriterien.
 |---|---|---|
 | 1 | **Board** | **MKS-DLC32 V2.1** (ESP32, 4 MB, I2SO, integrierter microSD-Slot) |
 | 2 | **LED-Streifen** | **SEZO WS2812B ECO (WS2812E)**, 1 m, 60 LEDs, 5 V, GRB, Datenpin laut `config.yaml` |
-| 3 | **Motortreiber** | **TMC2209 Standalone** (Microstepping per Jumper, kein UART) |
+| 3 | **Motortreiber** | **TMC2209 Standalone** (1/16 Microsteps per Jumper, kein UART) |
 | 4 | **SD-Karte** | **Integrierter microSD-Slot**, SPI laut `config.yaml`, FAT32 |
 | 5 | **Client** | **Ausschließlich eigene Web-App** |
 | 6 | **Potis** | Poti 1 = **LED-Helligkeit**, Poti 2 = **Feedrate-Override** (ADC-Code implementiert) |
@@ -577,12 +578,11 @@ Abnahmekriterien.
 
 | # | Thema | Optionen |
 |---|---|---|
-| 1 | **Homing** | Sensor/Endschalter vs. Crash gegen Anschlag |
-| 2 | **Not-Aus** | Beschaltung, Ort, Wirkung |
-| 3 | **API-Passwort** | `$Sand/Password` setzen oder offen lassen |
-| 4 | **Lizenz / GPLv3** | Nur Konzepte vs. GPL-3.0 akzeptieren vs. kommerzielle Lizenz prüfen |
-| 5 | **SD-Kartengröße** | 8/16/32 GB, FAT32 bestätigen |
-| 6 | **Poti-Hardware** | Potis verdrahten und mV-Grenzen kalibrieren (Code + Flash ok) |
+| 1 | **Homing & Endschalter** | Sensor (NO/NC, Hall, Mikroschalter) vs. Crash gegen Anschlag |
+| 2 | **Not-Aus** | Ort des Pilztasters; nur Motorversorgung oder Gesamtsystem trennen |
+| 3 | **Verfahrwege** | Grenzen und mechanische Anschläge aus dem Aufbau vermessen |
+| 4 | **Sicherheitskonzept** | Verantwortlichkeiten für Elektrik und Mechanik-Abnahme |
+| 5 | **Abnahmekriterien** | Testmuster (Spirale, Stern, Dauerlauf) festlegen |
 
 > Vollständige Entscheidungsliste mit Verantwortlichen und Terminen: `entscheidungen.md`.
 
@@ -594,7 +594,7 @@ Abnahmekriterien.
 |---|---|
 | **HTTP/JSON** | Textbasierte Web-Schnittstelle; Client fragt an, Board antwortet mit Daten |
 | **REST/zustandslos** | Jede Anfrage steht für sich; keine dauerhafte Sitzung nötig |
-| **mDNS** | Namensauflösung im LAN (`DWMP.local`) ohne zentralen DNS-Server |
+| **mDNS** | Namensauflösung im LAN (`sandtisch.local`) ohne zentralen DNS-Server |
 | **NVS** | Flash-Speicher des ESP32 für Einstellungen, die einen Neustart überleben |
 | **littlefs** | Kleines Dateisystem im Flash für `config.yaml` |
 | **OTA** | Firmware-Update über WLAN |

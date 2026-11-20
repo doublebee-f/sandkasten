@@ -12,9 +12,9 @@ bleiben daher unbehakt, bis die Pläne vorliegen.
 | Komponente | Festlegung | Anmerkung |
 |---|---|---|
 | Controller | **MKS-DLC32 V2.1** | ESP32-WROOM, 4 MB Flash, I2SO-Schieberegister, integrierter microSD-Slot |
-| Motortreiber | **2 × TMC2209 Standalone** | Microstepping per Jumper, kein UART (der LED-Pin belegt `uart1`) |
-| LED-Streifen | **SEZO WS2812B ECO (WS2812E)**, 1 m, 60 LEDs, 5 V, GRB | ca. 3,6 A bei Volllast |
-| Speicher | integrierter microSD-Slot | SPI, FAT32, 8 MHz; Kartengröße noch offen |
+| Motortreiber | **2 × TMC2209 Standalone** | 1/16 Microsteps per Jumper, kein UART (der LED-Pin belegt `uart1`); Vref noch anpassen |
+| LED-Streifen | **SEZO WS2812B ECO (WS2812E)**, 1 m, 60 LEDs, 5 V, GRB | ca. 3,6 A bei Volllast; eigenes Netzteil + 74AHCT125 |
+| Speicher | integrierter microSD-Slot | SPI, FAT32, 8 MHz; 16 oder 32 GB |
 | Bedienung | 2 Potentiometer | Poti 1 = LED-Helligkeit, Poti 2 = Feedrate-Override |
 | Firmware | FluidNC v3.9.5, Branch `thr-kinematics` | Build-Env `sandtable`, `min_littlefs.csv` |
 | Client | ausschließlich eigene Web-App | siehe `software.md` |
@@ -114,18 +114,18 @@ TMC2209 im Standalone-Betrieb auf den X/Y-Steckplätzen; STEP/DIR/Enable laufen
 und deshalb ohne Invertierung konfiguriert.
 
 - [ ] Treiberstrom (RMS/Peak): ______ A / ______ A (Vref/Sense, Kühlung beachten)
-- [ ] Microstepping-Stufe per Jumper: ______ (z. B. 1/16)
+- [x] Microstepping-Stufe per Jumper: **1/16** (MS1/MS2 HIGH) — entschieden
 - [ ] Kühlung/Lüfter: ______
 
 ## 5. LEDs
 
 Typ, Anzahl, Farbordnung und Datenpin stehen in `config.yaml`. Elektrisch gilt:
 
-- 5 V, 60 LEDs, ca. 3,6 A bei Volllast.
-- **Eigenes, abgesichertes Netzteil** (≥ 5 A); die LEDs dürfen die Logik nicht abschalten.
+- 5 V, 60 LEDs, ca. 3,6 A bei Volllast (Mischbetrieb meist < 1,5 A).
+- **Eigenes 5-V-Netzteil (mind. 3–4 A) mit 4-A-Sicherung**; die LEDs dürfen die Logik nicht abschalten.
 - Gemeinsame Masse mit dem Controller.
-- Pegelwandler 3,3 V → 5 V prüfen; 330–470 Ω in Reihe und 1000 µF nahe am Streifen empfohlen.
-- [ ] Netzteil, Sicherung, Level-Shifter und Serienwiderstand festlegen.
+- **74AHCT125 Level-Shifter** (3,3-V-Logik → 5-V-Datenpegel); 330–470 Ω in Reihe und 1000 µF nahe am Streifen empfohlen.
+- [x] Netzteil, Sicherung und Level-Shifter festlegen (Entscheidungsprotokoll Nr. 15).
 - [ ] LED-Verhalten Run/Idle/Fehler (`$LED/RunEffect`, `$LED/IdleEffect`): ______
 
 ## 6. SD-Karte
@@ -134,7 +134,7 @@ Integrierter Slot, SPI, 8 MHz, FAT32, `card_detect_pin: NO_PIN` (siehe
 `config.yaml`). Die Karte ist **Pflicht**: Muster `/patterns/*.thr`, Playlists
 `/playlists/*.txt`, Clear-Muster und Vorschaubilder liegen dort.
 
-- [ ] Kartengröße/Marke: ______ GB, ______ · FAT32 bestätigen ☐
+- [x] Kartengröße: **16 oder 32 GB, FAT32** (ab 64 GB verweigert Windows FAT32) · Marke: offen
 - [ ] Gehäuse-Zugang zum Slot: ______
 
 ## 7. Potis
@@ -144,7 +144,7 @@ Poti 1 = LED-Helligkeit, Poti 2 = Feedrate-Override. Die ADC-Auswertung
 geflasht; in der Produktiv-Config stehen die Eingänge noch auf `NO_PIN`.
 
 - Nur 3,3 V an die ADC-Eingänge, **niemals 5 V**; 10-kΩ-Linearpotis, 100 nF gegen GND.
-- [ ] Pins laut `config.yaml` auf störende Pull-Ups/Treiberstufen prüfen.
+- [x] Eingänge laut `config.yaml` (ADC1) als durch Code/Board vorgegeben übernehmen.
 - [ ] Nach dem Verdrahten die mV-Grenzen beider Potis kalibrieren.
 - [ ] Potis am V2.1 verdrahten.
 

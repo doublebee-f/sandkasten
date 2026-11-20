@@ -12,9 +12,12 @@ enthält nur noch einen Verweis hierher.
   beiden Potis ist implementiert. Mechanikwerte in `config.yaml` sind noch
   Platzhalter (`TODO MECHANIK`).
 - **Client:** Musterstudio (22 Formen), Musterbibliothek, Player, Playlists mit
-  Einstellungen pro Datei, LED-Editor. OTA und API-Passwort sind offen.
-- **Noch offen:** Mechanik/Kalibrierung, Homing-Verfahren, Not-Aus,
-  SD-Kartengröße, GPLv3-Freigabe. Schaltpläne und der Test am echten Tisch
+  Einstellungen pro Datei, LED-Editor. Erreichbar per `sandtisch.local`; nur OTA bleibt offen.
+- **Entschieden:** Achs-Benennung, mDNS-Standard, Timeouts/Backoff, kein
+  API-Passwort, GPL-3.0, SD 16/32 GB FAT32, TMC2209 1/16, LED-Versorgung,
+  Signalfestlegung und Poti-Eingänge (siehe `config.yaml`).
+- **Noch offen (5):** Homing/Endschalter, Not-Aus, Verfahrwege,
+  Sicherheitskonzept und Abnahme. Schaltpläne und der Test am echten Tisch
   stehen aus. Details in `entscheidungen.md`.
 
 ## Verbindliche Quellen

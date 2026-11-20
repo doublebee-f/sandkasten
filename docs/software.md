@@ -17,31 +17,31 @@
 - [x] **`stepping:`-Block:** Engine `I2S_STATIC` (I2SO, kein RMT-Verbrauch) *(DW-FW-012)* → **Unsere Festlegung:** ☑ `engine: I2S_STATIC`, `pulse_us: 4`
 - [x] **`axes/*/stepstick`-Blöcke:** STEP/DIR über I2SO, `disable_pin: NO_PIN` (Nutzung über `shared_stepper_disable_pin`), MS1–MS3 `NO_PIN` *(DW-FW-012)* → **Unsere Festlegung:** ☑ eingetragen (Pins siehe `config.yaml`)
 - [x] **`control:`-Block:** `macro0_pin: NO_PIN` (ADC-Eingang für Poti 2 reserviert), alle übrigen Steuerpins `NO_PIN` → **Unsere Festlegung:** ☑ eingetragen
-- [ ] **Bereinigung vor dem produktiven Flashen:** Alle `TODO MECHANIK`-Werte kalibrieren und die offenen Hardware-Punkte (Homing, Poti-Hardwaretest, LED-Versorgung) abhaken → **Unsere Festlegung:** offen (Team-Meeting)
+- [ ] **Bereinigung vor dem produktiven Flashen:** Alle `TODO MECHANIK`-Werte kalibrieren, Endschalter/Homing klären und die Poti-mV-Grenzen eintragen → **Unsere Festlegung:** offen (Team-Meeting); LED-Versorgung und Microstepping sind entschieden
 - [ ] **WLAN-Modus:** `$WiFi/Mode=STA>AP` (Heimnetz mit Fallback-Hotspot) oder `AP` (Standalone) *(DW-FW-011)* → **Unsere Festlegung:** offen (Team-Meeting): STA>AP oder AP
-- [ ] **Hostname:** mDNS-Name des Tisches (z. B. `DWMP` → `DWMP.local`) → **Unsere Festlegung:** offen (Team-Meeting)
+- [x] **Hostname:** mDNS-Name des Tisches → **Unsere Festlegung:** ☑ `sandtisch.local` (feste IP nur optional im Router)
 
 ## 3.2 HTTP-API (einziger Steuerweg)
 
 > Es gibt **kein WebSocket** (im Sandtable-Build deaktiviert) und **keine USB-Steuerung** im Betrieb — nur HTTP/JSON auf Port 80. USB ist nur zum Flashen/Seriell-Log *(DW-FW-010)*.
 
 - [x] **Steuerweg bestätigt:** WLAN/HTTP/JSON, Port 80; USB nur zum Flashen (115200 Baud) *(DW-FW-010)* → **Unsere Festlegung:** ☑ bestätigt
-- [ ] **Basis-URL:** Feste IP oder mDNS-Hostname? (DHCP kann die IP ändern) → **Unsere Festlegung:** offen (Team-Meeting): feste IP oder mDNS
+- [x] **Basis-URL:** Feste IP oder mDNS-Hostname? (DHCP kann die IP ändern) → **Unsere Festlegung:** ☑ mDNS `sandtisch.local` als Standard, IP als Fallback
 - [x] **Status-Route:** `GET /sand_status` — Felder u. a. `state`, `theta`, `rho`, `progress`, `playlist`, `led`, `heap`, `sd_ok`, `fw`, `mcu` *(DW-FW-009)* → **Unsere Festlegung:** ☑ verwendet
 - [x] **Listen-Routen:** `/sand_patterns`, `/sand_playlists`, `/sand_settings` im Client angebunden; `/sand_time`, `/sand_bootlog`, `/sand_log`, `/sand_coredump` nur Fehlerdiagnose *(DW-FW-010)* → **Unsere Festlegung:** ☑ verwendet
 - [x] **Aktions-Routen:** `/sand_home`, `/sand_stop`, `/sand_pause`, `/sand_resume`, `/sand_goto`, `/sand_feed`, `/sand_led`, `/command?plain=…` *(DW-FW-010)* → **Unsere Festlegung:** ☑ verwendet
 - [x] **Datei-Routen:** `POST /upload`, `GET /sd/patterns/…`, `GET /upload?…action=delete…` *(DW-FW-003)* → **Unsere Festlegung:** ☑ verwendet
 - [ ] **Polling-Intervall:** Empfehlung **~1 Hz**; jeder Poll ist eine eigene TCP-Verbindung (`Connection: close`) *(DW-FW-003)* → **Unsere Festlegung:** offen (Team-Meeting, Empfehlung ~1000 ms)
-- [ ] **Lastschutz:** Bei HTTP **503 `busy: low memory`** oder `heap_largest` < ~20 KB → Backoff statt Weiterhämmern *(DW-FW-003)* → **Unsere Festlegung:** Backoff-Regel offen (Team-Meeting)
+- [x] **Lastschutz:** Bei HTTP **503 `busy: low memory`** oder `heap_largest` < ~20 KB → Backoff statt Weiterhämmern *(DW-FW-003)* → **Unsere Festlegung:** ☑ 500 ms → 1 s → 2 s, max. 3 Retries
 - [x] **mDNS sparsam:** Max. ~10 Anfragen/s; darüber Heap-Kollaps und Neustart. IP als Fallback merken *(DW-FW-017)* → **Unsere Festlegung:** ☑ beachtet (Firmware-Grenze)
-- [ ] **API-Passwort:** `$Sand/Password` setzen? Sperrt Steuerbefehle/Uploads, Lesen bleibt offen *(DW-FW-003)* → **Unsere Festlegung:** offen (Team-Meeting)
+- [x] **API-Passwort:** `$Sand/Password` setzen? Sperrt Steuerbefehle/Uploads, Lesen bleibt offen *(DW-FW-003)* → **Unsere Festlegung:** ☑ kein Passwort im lokalen WLAN
 - [ ] **Mehrere Bediener:** „Wer steuert gerade?“ ist Client-Aufgabe (Kommandos sind „last writer wins“) → **Unsere Festlegung:** offen (Team-Meeting)
 
 ## 3.3 Status, Fehler & Neustart
 
 - [x] **Bedeutung von „fertig“:** Nicht die HTTP-Antwort, sondern `state = Idle` und `progress = 1.0` in `/sand_status` *(DW-FW-009)* → **Unsere Festlegung:** ☑ bestätigt
-- [ ] **Timeouts:** Wie lange wartet der Client auf HTTP-Antworten? (Uploads großzügiger) → **Unsere Festlegung:** offen (Team-Meeting) für Antwort und Upload
-- [ ] **Wiederholversuche:** Wie oft bei Timeout/Verbindungsfehler? → **Unsere Festlegung:** offen (Team-Meeting)
+- [x] **Timeouts:** Wie lange wartet der Client auf HTTP-Antworten? (Uploads großzügiger) → **Unsere Festlegung:** ☑ 2000 ms für HTTP-Antworten
+- [x] **Wiederholversuche:** Wie oft bei Timeout/Verbindungsfehler? → **Unsere Festlegung:** ☑ maximal 3 Retries mit exponentiellem Backoff
 - [x] **Verhalten bei Verbindungsabbruch:** Muster läuft auf dem Tisch weiter (Firmware ist autonom) — Client zeigt „offline“ und verbindet neu → **Unsere Festlegung:** ☑ weiterlaufen
 - [x] **Verhalten nach Neustart des Clients:** Status neu abfragen, keine Position übernehmen — die Firmware kennt die Position → **Unsere Festlegung:** ☑ bestätigt
 - [ ] **Verhalten nach Neustart des ESP32:** Position unbekannt → Homing erzwingen (`last_reset`/`uptime` prüfen) → **Unsere Festlegung:** offen (Team-Meeting): automatisch oder auf Knopfdruck
@@ -61,7 +61,7 @@
 ## 3.5 Oberfläche & Client
 
 - [x] **Client-Typ:** **Ausschließlich eigene Web-App** — keine native App, kein Home Assistant, keine Skripte. **Kein Backend-Host nötig** → **Unsere Festlegung:** ☑ eigene Web-App
-- [x] **Oberflächenumfang:** Musterbibliothek, Playlists, Vorschau, Start/Stopp/Pause, Fortschritt, LED-Steuerung, Homing → **Unsere Festlegung:** ☑ Musterstudio (22 Formen), Bibliothek, Player, Playlists mit Einstellungen, LED-Editor. Offen: Presets, OTA, API-Passwort. Details in `software.md`, Abschnitt „Web-App“.
+- [x] **Oberflächenumfang:** Musterbibliothek, Playlists, Vorschau, Start/Stopp/Pause, Fortschritt, LED-Steuerung, Homing → **Unsere Festlegung:** ☑ Musterstudio (22 Formen), Bibliothek, Player, Playlists mit Einstellungen, LED-Editor. Offen: Presets und OTA. Details in `software.md`, Abschnitt „Web-App".
 - [x] **Sprache der Oberfläche:** Deutsch/Englisch? → **Unsere Festlegung:** ☑ **Deutsch** (Code und Kommentare ebenfalls Deutsch, siehe `AGENTS.md`)
 - [x] **Software-Stack:** Sprache/Framework des Clients → **Unsere Festlegung:** ☑ **TypeScript + React + Vite**, reine Browser-App **ohne Backend**; Tests mit `vitest`. Umgesetzt in `src/web/`.
 - [x] **Muster-Vorschau:** Client rendert `.thr` lokal (theta/rho) oder nutzt Thumbnails vom Board? → **Unsere Festlegung:** ☑ **beides**: Beim Upload legt der Client ein 512×512-PNG unter `/patterns/cached_images/...png` auf der SD-Karte ab (`ST-014`). Die Listen laden zuerst dieses Bild; fehlt es (alte Karte), wird die `.thr` geholt und lokal als Relief gezeichnet. Das Live-Sandbett nutzt immer die echten Punkte der laufenden Datei.
@@ -90,7 +90,7 @@ und den generativen Sandify-Formen Voronoi, Rauschwellen, Chladni, Fraktales
 Spirograph, Tessellation Twist und V1 Engineering), Vorschau, Upload,
 Start/Stopp/Pause, Status, Live-Geschwindigkeit, Musterbibliothek (Anzeige/Löschen),
 Playlist-Editor mit Shuffle/Repeat/Pause/Clear pro Datei, LED-Editor und ein
-Spotify-artiger Player. **Offen:** OTA und API-Passwort; der Test am echten Tisch steht aus.
+Spotify-artiger Player. **Offen:** OTA; der Test am echten Tisch steht aus.
 
 Die Oberfläche übernimmt das eigene mobile Tab-Design „Polar Sandbox" (drei
 Tabs, runde Sandbett-Vorschau, Player-Leiste, dunkle Palette) und nutzt bewusst

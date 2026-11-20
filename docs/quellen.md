@@ -36,7 +36,7 @@
    ```
 3. Der Eintrag nennt **was** übernommen wurde, **woher** es stammt und **wohin** es bei uns ging.
 4. Änderungen am Original werden nicht vorgenommen (`original-source/` ist schreibgeschützt).
-5. Bei Code-Übernahme ist die **Lizenzfrage vor der Implementierung** zu klären (GPL-3.0 kann Folgepflichten auslösen, siehe Abschnitt C8).
+5. **Lizenz geklärt:** GPL-3.0 wird für die Firmware-Basis akzeptiert (Entscheidungsprotokoll Nr. 9); bei Weitergabe die Pflichten aus Abschnitt C8 beachten.
 
 ### Status-Legende
 

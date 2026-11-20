@@ -17,10 +17,10 @@ Watchdog, OTA während Job, Not-Aus) steht in `architektur.md`, Abschnitt 6.
 
 ## Noch zu klären
 
-Sicherheitskonzept, Achs-Benennung, Abnahmekriterien und Referenz-Testmuster
-stehen als einzige Liste in [`entscheidungen.md`](entscheidungen.md),
-Abschnitt „Noch offen". Das Ein-Controller-Prinzip ist bereits entschieden
-(siehe `architektur.md`, Abschnitt 7.1).
+Sicherheitskonzept, Not-Aus und Abnahmekriterien stehen als einzige Liste in
+[`entscheidungen.md`](entscheidungen.md), Abschnitt „Noch offen". Festgelegt
+sind das Ein-Controller-Prinzip (siehe `architektur.md`, Abschnitt 7.1) und die
+Achs-Benennung **X = θ / Y = ρ** (Entscheidungsprotokoll Nr. 11).
 
 ## Verweise
 
