@@ -13,7 +13,7 @@
 #   * Kein SD-Karten-Slot (spi/sdcard fehlen absichtlich).
 #   * Potis gpio.32/33 sind hier ueber `analog_controls:` aktiv.
 #
-# Hardware-Doku: hardware/README.md
+# Hardware-Doku: docs/hardware.md (Pin-Quelle für den Tisch: config.yaml)
 # ADC-Erweiterung: src/firmware/FluidNC/src/Machine/AnalogControls.cpp
 #
 # WICHTIG — KEINE Inline-Kommentare hinter Werten!

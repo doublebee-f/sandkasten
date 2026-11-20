@@ -1,4 +1,85 @@
-# Sandtisch Web-App (`src/web`)
+# Software & Schnittstellen
+
+## 3.1 Firmware-Konfiguration (unser „Innenleben“)
+
+> Die Firmware ist ein **FluidNC-v3.9.5-Fork**; unsere eigene Arbeit ist im Wesentlichen eine korrekte `config.yaml` plus Client. *(DW-FW-001, DW-FW-014)*
+
+- [x] **Firmware-Quelle / Build:** Eigener Build aus `src/firmware/` (Arbeitskopie von `original-source/dune-weaver-firmware`, Env `sandtable`) *(DW-FW-014, DW-FW-021)* → **Unsere Festlegung:** ☑ eigener Build · Build läuft sauber durch (Flash ca. 86 %), auf Test-ESP32 geflasht
+- [x] **Konfigurationsdatei:** Wo liegt unsere `config.yaml` (littlefs auf dem Board)? **Liegt im Projekt:** `hardware/fluidnc/config.yaml` → **Unsere Festlegung:** ☑ `hardware/fluidnc/config.yaml` · Upload nach littlefs per `uploadfs` oder WebUI
+- [ ] **`kinematics: ThetaRho:`-Block:** Werte aus Abschnitt 1.2 eintragen *(DW-FW-005, DW-FW-012)* → **Unsere Festlegung:** ☑ Block vorhanden (Werte = Platzhalter, `TODO MECHANIK`)
+- [x] **`leds:`-Block:** Datenpin, `num_leds: 60`, `color_order: GRB`, `frame_ms: 33` *(DW-FW-008)* → **Unsere Festlegung:** ☑ eingetragen (Pin siehe `config.yaml`)
+- [x] **`analog_controls:`-Block:** Helligkeits-/Feed-Eingänge, mV-Grenzen, `poll_ms`, `samples`, `deadband_percent` *(DW-FW-022)* → **Unsere Festlegung:** ☑ implementiert · im Dev-Test aktiv, produktiv noch `NO_PIN` (Eingänge siehe Configs)
+- [x] **`playlist:`-Block:** `folder`, `clear_from_in`, `clear_from_out`, `clear_sideway` *(DW-FW-007)* → **Unsere Festlegung:** ☑ eingetragen
+- [x] **`time:`-Block:** NTP-Server und Zeitzone für Quiet Hours (`$Sands/*`) *(DW-FW-016)* → **Unsere Festlegung:** ☑ `pool.ntp.org`, `CET-1CEST,...` · bei anderer Zone anpassen
+- [x] **`spi:` / `sdcard:`-Block:** SPI-Pins, `frequency_hz: 8000000`, `card_detect_pin: NO_PIN` *(DW-FW-012)* → **Unsere Festlegung:** ☑ eingetragen (Pins siehe `config.yaml`)
+- [x] **`i2so:`-Block:** BCK/DATA/WS, `min_pulse_us: 2` *(DW-FW-012)* → **Unsere Festlegung:** ☑ eingetragen (Pins siehe `config.yaml`)
+- [x] **`macros:`-Block:** `startup_line0: $Sand/Home`, `after_homing: G90 G1 X0 Y0 F100` *(DW-FW-012)* → **Unsere Festlegung:** ☑ `after_homing` aktiv · `startup_line0` bewusst auskommentiert bis Homing abgenommen
+- [x] **`stepping:`-Block:** Engine `I2S_STATIC` (I2SO, kein RMT-Verbrauch) *(DW-FW-012)* → **Unsere Festlegung:** ☑ `engine: I2S_STATIC`, `pulse_us: 4`
+- [x] **`axes/*/stepstick`-Blöcke:** STEP/DIR über I2SO, `disable_pin: NO_PIN` (Nutzung über `shared_stepper_disable_pin`), MS1–MS3 `NO_PIN` *(DW-FW-012)* → **Unsere Festlegung:** ☑ eingetragen (Pins siehe `config.yaml`)
+- [x] **`control:`-Block:** `macro0_pin: NO_PIN` (ADC-Eingang für Poti 2 reserviert), alle übrigen Steuerpins `NO_PIN` → **Unsere Festlegung:** ☑ eingetragen
+- [ ] **Bereinigung vor dem produktiven Flashen:** Alle `TODO MECHANIK`-Werte kalibrieren und die offenen Hardware-Punkte (Homing, Poti-Hardwaretest, LED-Versorgung) abhaken → **Unsere Festlegung:** ☐ erledigt
+- [ ] **WLAN-Modus:** `$WiFi/Mode=STA>AP` (Heimnetz mit Fallback-Hotspot) oder `AP` (Standalone) *(DW-FW-011)* → **Unsere Festlegung:** ☐ STA>AP ☐ AP
+- [ ] **Hostname:** mDNS-Name des Tisches (z. B. `DWMP` → `DWMP.local`) → **Unsere Festlegung:** _________
+
+## 3.2 HTTP-API (einziger Steuerweg)
+
+> Es gibt **kein WebSocket** (im Sandtable-Build deaktiviert) und **keine USB-Steuerung** im Betrieb — nur HTTP/JSON auf Port 80. USB ist nur zum Flashen/Seriell-Log *(DW-FW-010)*.
+
+- [ ] **Steuerweg bestätigt:** WLAN/HTTP/JSON, Port 80; USB nur zum Flashen (115200 Baud) *(DW-FW-010)* → **Unsere Festlegung:** ☐ bestätigt
+- [ ] **Basis-URL:** Feste IP oder mDNS-Hostname? (DHCP kann die IP ändern) → **Unsere Festlegung:** ☐ feste IP _________ ☐ mDNS _________
+- [ ] **Status-Route:** `GET /sand_status` — Felder u. a. `state`, `theta`, `rho`, `progress`, `playlist`, `led`, `heap`, `sd_ok`, `fw`, `mcu` *(DW-FW-009)* → **Unsere Festlegung:** ☐ verwendet
+- [ ] **Listen-Routen:** `/sand_patterns`, `/sand_playlists`, `/sand_settings`, `/sand_time`, `/sand_bootlog`, `/sand_log`, `/sand_coredump` *(DW-FW-010)* → **Unsere Festlegung:** ☐ verwendet
+- [ ] **Aktions-Routen:** `/sand_home`, `/sand_stop`, `/sand_pause`, `/sand_resume`, `/sand_goto`, `/sand_feed`, `/sand_led`, `/command?plain=…` *(DW-FW-010)* → **Unsere Festlegung:** ☐ verwendet
+- [ ] **Datei-Routen:** `POST /upload`, `GET /sd/patterns/…`, `GET /upload?…action=delete…` *(DW-FW-003)* → **Unsere Festlegung:** ☐ verwendet
+- [ ] **Polling-Intervall:** Empfehlung **~1 Hz**; jeder Poll ist eine eigene TCP-Verbindung (`Connection: close`) *(DW-FW-003)* → **Unsere Festlegung:** _________ ms
+- [ ] **Lastschutz:** Bei HTTP **503 `busy: low memory`** oder `heap_largest` < ~20 KB → Backoff statt Weiterhämmern *(DW-FW-003)* → **Unsere Festlegung:** Backoff-Regel _________
+- [ ] **mDNS sparsam:** Max. ~10 Anfragen/s; darüber Heap-Kollaps und Neustart. IP als Fallback merken *(DW-FW-017)* → **Unsere Festlegung:** ☐ beachtet
+- [ ] **API-Passwort:** `$Sand/Password` setzen? Sperrt Steuerbefehle/Uploads, Lesen bleibt offen *(DW-FW-003)* → **Unsere Festlegung:** offen (Team-Meeting) · ☐ ja ☐ nein
+- [ ] **Mehrere Bediener:** „Wer steuert gerade?“ ist Client-Aufgabe (Kommandos sind „last writer wins“) → **Unsere Festlegung:** _________
+
+## 3.3 Status, Fehler & Neustart
+
+- [ ] **Bedeutung von „fertig“:** Nicht die HTTP-Antwort, sondern `state = Idle` und `progress = 1.0` in `/sand_status` *(DW-FW-009)* → **Unsere Festlegung:** ☐ bestätigt
+- [ ] **Timeouts:** Wie lange wartet der Client auf HTTP-Antworten? (Uploads großzügiger) → **Unsere Festlegung:** Antwort _________ s · Upload _________ s
+- [ ] **Wiederholversuche:** Wie oft bei Timeout/Verbindungsfehler? → **Unsere Festlegung:** _________
+- [ ] **Verhalten bei Verbindungsabbruch:** Muster läuft auf dem Tisch weiter (Firmware ist autonom) — Client zeigt „offline“ und verbindet neu → **Unsere Festlegung:** ☐ sofort stoppen ☐ weiterlaufen ☐ Nachfrage
+- [ ] **Verhalten nach Neustart des Clients:** Status neu abfragen, keine Position übernehmen — die Firmware kennt die Position → **Unsere Festlegung:** ☐ bestätigt
+- [ ] **Verhalten nach Neustart des ESP32:** Position unbekannt → Homing erzwingen (`last_reset`/`uptime` prüfen) → **Unsere Festlegung:** ☐ automatisch ☐ auf Knopfdruck
+- [ ] **Alarm-Behandlung:** Endschalter ausgelöst → `state = Alarm`; entsperren (`$X`) oder Homing erzwingen? → **Unsere Festlegung:** _________
+- [ ] **SD-Fehlerbehandlung:** `sd_ok:false`, `error:60`; Playlist bricht nach 5 Fehlern in Folge ab → **Unsere Festlegung:** Client-Hinweis _________
+- [ ] **Heap-/Watchdog-Fehler:** `/sand_bootlog`, `/sand_log`, `/sand_coredump` auswerten; passende `.elf` zum Dekodieren aufbewahren *(DW-FW-003)* → **Unsere Festlegung:** ☐ Prozess festgelegt
+
+## 3.4 Muster, Playlists & Zeit
+
+- [ ] **Kanonisches Musterformat:** `.thr` mit `theta rho` pro Zeile, theta in Radiant, rho 0,0–1,0 normiert *(DW-FW-006)* → **Unsere Festlegung:** ☐ bestätigt
+- [ ] **Musterablage auf SD:** `/patterns/*.thr`, Vorschaubilder unter `/patterns/cached_images/...png`, optional `/patterns/index.json` als Katalog *(DW-FW-003)* → **Unsere Festlegung:** ☐ bestätigt
+- [ ] **Playlist-Format:** `/playlists/<name>.txt`, eine Pfadzeile pro Muster *(DW-FW-007)* → **Unsere Festlegung:** ☐ bestätigt
+- [ ] **Playlist-Optionen:** `single|loop`, Shuffle, Pause zwischen Mustern, Clear-Modus (`none|adaptive|in|out|sideway|random`) *(DW-FW-007)* → **Unsere Festlegung:** _________
+- [ ] **Autostart:** `$Playlist/Autostart=<name>` nach erfolgreichem Homing? *(DW-FW-007)* → **Unsere Festlegung:** ☐ ja ☐ nein
+- [ ] **Quiet Hours („Still Sands“):** Zeitfenster, in denen der Tisch pausiert; braucht NTP *(DW-FW-016)* → **Unsere Festlegung:** _________
+
+## 3.5 Oberfläche & Client
+
+- [x] **Client-Typ:** **Ausschließlich eigene Web-App** — keine native App, kein Home Assistant, keine Skripte. **Kein Backend-Host nötig** → **Unsere Festlegung:** ☑ eigene Web-App
+- [x] **Oberflächenumfang:** Musterbibliothek, Playlists, Vorschau, Start/Stopp/Pause, Fortschritt, LED-Steuerung, Homing → **Unsere Festlegung:** ☑ Musterstudio (22 Formen), Bibliothek, Player, Playlists mit Einstellungen, LED-Editor. Offen: Presets, OTA, API-Passwort. Details in `software.md`, Abschnitt „Web-App“.
+- [x] **Sprache der Oberfläche:** Deutsch/Englisch? → **Unsere Festlegung:** ☑ **Deutsch** (Code und Kommentare ebenfalls Deutsch, siehe `AGENTS.md`)
+- [x] **Software-Stack:** Sprache/Framework des Clients → **Unsere Festlegung:** ☑ **TypeScript + React + Vite**, reine Browser-App **ohne Backend**; Tests mit `vitest`. Umgesetzt in `src/web/`.
+- [x] **Muster-Vorschau:** Client rendert `.thr` lokal (theta/rho) oder nutzt Thumbnails vom Board? → **Unsere Festlegung:** ☑ **beides**: Beim Upload legt der Client ein 512×512-PNG unter `/patterns/cached_images/...png` auf der SD-Karte ab (`ST-014`). Die Listen laden zuerst dieses Bild; fehlt es (alte Karte), wird die `.thr` geholt und lokal als Relief gezeichnet. Das Live-Sandbett nutzt immer die echten Punkte der laufenden Datei.
+- [x] **Muster-Erzeugung:** Eigener Generator (Sandify-Konzepte, später) — wo läuft er? Client oder Offline-Tool? → **Unsere Festlegung:** ☑ **im Client**; M1 portiert die Sandify-Spirale (`SF-001`–`SF-003`), weitere Formen folgen.
+- [ ] **Logging im Client:** Verbindungsabbrüche, 503er, fehlgeschlagene Uploads → **Unsere Festlegung:** ☑ **M1:** Fehler werden im jeweiligen Panel angezeigt; Polling drosselt bei `heap_largest` < 20 KB bzw. HTTP 503. Ein persistentes Log folgt bei Bedarf.
+
+## 3.6 Firmware-Update (OTA)
+
+- [ ] **Update-Weg:** `POST /updatefw` über WLAN mit passendem Image (`esp32-firmware.bin` bzw. `esp32s3-firmware.bin`) *(DW-FW-003, DW-FW-019)* → **Unsere Festlegung:** ☐ OTA ☐ nur USB
+- [ ] **MCU-Prüfung:** `mcu` aus `/sand_status` lesen, **vor** dem Upload passendes Image wählen (falsches Image scheitert erst am Ende) *(DW-FW-003)* → **Unsere Festlegung:** ☐ Prozess festgelegt
+- [ ] **Update nur im Idle:** Während eines Jobs antwortet `GET /updatefw` mit **409 busy** *(DW-FW-003)* → **Unsere Festlegung:** ☐ beachtet
+- [ ] **Rollback / Rettung:** Bei fehlgeschlagenem Update bleibt die alte Firmware aktiv; USB-Flash als Rettungsweg bereithalten → **Unsere Festlegung:** _________
+
+**Abschnitt freigegeben:** Verantwortlich ______________ · Datum ______________
+
+---
+
+## Web-App (`src/web`)
 
 Browser-App zur Bedienung des Sandtischs: Muster erzeugen, als `.thr` exportieren,
 auf die SD-Karte des ESP32 laden, starten und den Fortschritt beobachten.
@@ -17,13 +98,13 @@ Tabs, runde Sandbett-Vorschau, Player-Leiste, dunkle Palette) und nutzt bewusst
 sind nur semantisch. Wie auf dem echten Tisch zieht eine Stahlkugel eine Furche
 mit aufgeworfenem Wall in den Sand — dieselbe Relief-Optik nutzen Steuerung,
 Player, Musterliste und Studio. Details und Quellenbelege stehen in
-`docs/PROJEKT.md`, **Teil C, Abschnitt C6b** (`DS-001`–`DS-010`), **C6**
+`quellen.md`, **Abschnitt C6b** (`DS-001`–`DS-010`), **C6**
 (`SF-001`–`SF-016`) und **C6c** (`ST-001`–`ST-014`).
 
 ## Stack
 
 - **TypeScript + React + Vite**, reine Browser-App, **kein Backend**
-  (Festlegung aus `docs/PROJEKT.md`, Teil B, Abschnitt 3.5).
+  (Festlegung in `entscheidungen.md`, Nr. 7).
 - UI-Sprache: **Deutsch**.
 - Keine UI-Bibliothek — bewusst wenig Abhängigkeiten.
 
@@ -43,7 +124,7 @@ Einstellungen leben nur im Speicher des Dev-Servers.
 
 ### Gegen den echten Tisch (Dev-Server)
 
-Der ESP32 sendet **keine CORS-Header** (`docs/PROJEKT.md` 2.6). Deshalb läuft der
+Der ESP32 sendet **keine CORS-Header** (`architektur.md`, Abschnitt 2.6). Deshalb läuft der
 Dev-Betrieb über den Vite-Proxy:
 
 ```bash
@@ -164,7 +245,7 @@ die Muster identisch berechnet werden:
 
 | Pfad | Inhalt |
 |---|---|
-| `src/api/types.ts` | Typen des HTTP-Vertrags (`docs/PROJEKT.md` 2.2/2.3) |
+| `src/api/types.ts` | Typen des HTTP-Vertrags (`architektur.md`, Abschnitte 2.2/2.3) |
 | `src/api/TableClient.ts` | `fetch`-Wrapper: Status, Musterliste, Upload (Text und Blob), Kommandos |
 | `src/pattern/geometry.ts` | `subsample`, `toThetaRho` — **portiert aus Sandify** |
 | `src/pattern/thetaRho.ts` | `.thr`-Export — **portiert aus Sandify** |
@@ -233,7 +314,7 @@ die Muster identisch berechnet werden:
   separates `createdir` ist nicht nötig.
 - **Muster starten:** `$Sand/Run=/patterns/<pfad>` (optional `clear=…`).
 - **Polling:** ~1 Hz, jeder Request eine eigene Verbindung; bei `heap_largest`
-  unter 20 KB oder HTTP 503 drosseln (`docs/PROJEKT.md` 2.4).
+  unter 20 KB oder HTTP 503 drosseln (`architektur.md`, Abschnitt 2.4).
 - **`theta` zählt kumuliert** über Umdrehungen; `rho` ist auf 0..1 normiert.
 - **`/sand_feed?mm=…`** setzt die Basis-Feedrate live (nur ThetaRho-Tische),
   schreibt **nicht** ins Flash und wirkt auch während eines Laufs. `pct=…`
@@ -260,7 +341,7 @@ die Muster identisch berechnet werden:
 ## Quellenpflicht
 
 Die übernommenen Sandify-Bausteine tragen im Code einen `Quelle:`-Kommentar und
-stehen in `docs/PROJEKT.md`, **Teil C, Abschnitt C6** (`SF-001`–`SF-016`). Das
+stehen in `quellen.md`, **Abschnitt C6** (`SF-001`–`SF-016`). Das
 übernommene Oberflächen-Design aus dem eigenen Svelte-Prototyp ist in **C6b**
 (`DS-001`–`DS-010`) belegt, das portierte Musterstudio, der neue
 Playlist-Bereich und die LED-Browse-Oberfläche in **C6c**
@@ -275,3 +356,4 @@ Playlist-Bereich und die LED-Browse-Oberfläche in **C6c**
   Playlist-Einstellungen sind dagegen bereits enthalten.
 - **Sobald das Board da ist:** Proxy-Modus gegen `config.yaml` testen, Upload +
   `Run` auf der echten SD-Karte, `state = Idle` als Abschlusskriterium.
+

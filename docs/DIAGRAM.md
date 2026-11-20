@@ -1,5 +1,7 @@
 # Softwarearchitektur
 
+Zurück zum [Dokumentations-Einstieg](README.md).
+
 ```mermaid
 flowchart LR
     %% --------------------------------------------------
