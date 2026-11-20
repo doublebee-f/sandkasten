@@ -33,6 +33,15 @@ function formatSeconds(total: number): string {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
 
+/** Zustandsfarbe des Statuspunkts in der Live-Anzeige. */
+function stateTone(state: string): string {
+  if (state === 'Idle') return 'idle'
+  if (state === 'Hold') return 'hold'
+  if (state === 'Alarm' || state === 'ConfigAlarm') return 'alarm'
+  if (state === 'Run' || state === 'Cycle' || state === 'Home' || state === 'Jog') return 'busy'
+  return 'offline'
+}
+
 /** Regler der Sand-Optik (nur Anzeige, keine Firmware-Parameter). */
 const SAND_CONTROLS: Array<{ key: keyof SandStyle; label: string; hint: string }> = [
   { key: 'grooveDepth', label: 'Rillentiefe', hint: 'Wie tief die Kugel den Sand eindrückt.' },
@@ -52,7 +61,6 @@ function formatSandValue(key: keyof SandStyle, value: number): string {
 
 export function ControlTab({ client, status, error, lastUpdated, refresh }: ControlTabProps) {
   const { busy, message, run, setMessage } = useTableAction(refresh)
-  const [speedModalOpen, setSpeedModalOpen] = useState(false)
   const [ledOpen, setLedOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
   const [sandOpen, setSandOpen] = useState(false)
@@ -60,7 +68,8 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
   const pendingFeed = useRef<number | null>(null)
   const feedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const state = status?.state ?? 'Offline'
+  const state = status?.state ?? (error ? 'Offline' : 'Verbinde …')
+  const online = Boolean(status) && !error
   const held = state === 'Hold'
   const active = Boolean(status?.running)
   // Weicher Fortschritt: der Balken springt nicht mehr im Sekundentakt.
@@ -106,13 +115,13 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
     }, 250)
   }
 
-  function closeSpeedModal() {
+  function closeStatusSheet() {
     if (feedTimer.current) {
       clearTimeout(feedTimer.current)
       feedTimer.current = null
     }
     if (pendingFeed.current !== null) void commitFeed(pendingFeed.current)
-    setSpeedModalOpen(false)
+    setStatusOpen(false)
   }
 
   function changeSandValue<K extends keyof SandStyle>(key: K, value: number) {
@@ -122,6 +131,16 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
   return (
     <section className="tab-panel" aria-label="Steuerung">
       <div className="sandbed-card">
+        {/* Der Verbindungspunkt sitzt jetzt in der Live-Anzeige statt in einer
+            eigenen Kopfzeile. Nur bei Auffälligkeiten steht ein Text dabei. */}
+        <span
+          className={`status-dot status-dot--${online ? stateTone(state) : 'offline'}`}
+          title={state}
+          role="status"
+          aria-label={`Status: ${state}`}
+        >
+          {state !== 'Idle' && state !== 'Run' && <span className="status-dot__label">{state}</span>}
+        </span>
         <SandBed
           theta={status?.theta}
           rho={status?.rho}
@@ -226,8 +245,8 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
           type="button"
           className="transport__key"
           aria-label="Homing"
-          title="Home"
-          disabled={busy !== null || !status || active}
+          title={active || held ? 'Home (stoppt das Muster)' : 'Home'}
+          disabled={busy !== null || !status}
           onClick={() => void run('Homing', () => client.home())}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -266,27 +285,13 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
         </button>
       </div>
 
-      <button
-        type="button"
-        className="tile tile--button"
-        onClick={() => setSpeedModalOpen(true)}
-        aria-label="Geschwindigkeit einstellen"
-      >
-        <span className="tile__label">Feed</span>
-        <span className="tile__value">
-          {feed}
-          <small>mm/min</small>
-        </span>
-        <span className="tile__hint">Einstellen</span>
-      </button>
-
       {/* Status liegt im Blatt hinter dem "i"-Knopf in der Anzeige. */}
       {statusOpen && (
         <div
           className="sheet-backdrop"
           role="presentation"
           onClick={(event) => {
-            if (event.target === event.currentTarget) setStatusOpen(false)
+            if (event.target === event.currentTarget) closeStatusSheet()
           }}
         >
           <div
@@ -303,7 +308,7 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
                 type="button"
                 className="icon-button"
                 aria-label="Schließen"
-                onClick={() => setStatusOpen(false)}
+                onClick={closeStatusSheet}
               >
                 ✕
               </button>
@@ -333,6 +338,29 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
                   <dt>SD-Karte</dt>
                   <dd>{status.sd_ok ? 'erkannt' : 'fehlt'}</dd>
                 </dl>
+
+                {/* Feed gehoert zu den Feineinstellungen hinter dem "i". */}
+                <div className="status-feed">
+                  <div className="field__row">
+                    <span className="hint">Feed</span>
+                    <strong className="speed-value">{feed} mm/min</strong>
+                  </div>
+                  <input
+                    className="range"
+                    type="range"
+                    min={50}
+                    max={1500}
+                    step={50}
+                    value={feed}
+                    aria-label="Feedrate in mm pro Minute"
+                    onChange={(event) => changeFeed(Number(event.target.value))}
+                  />
+                  <div className="range-labels">
+                    <span>Langsam</span>
+                    <span>Schnell</span>
+                  </div>
+                  <p className="hint">Gilt sofort für die laufende Bewegung.</p>
+                </div>
 
                 <div
                   className="progress-track"
@@ -438,55 +466,6 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
         <LedEditor client={client} status={status} onClose={() => setLedOpen(false)} onChanged={refresh} />
       )}
 
-      {speedModalOpen && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) closeSpeedModal()
-          }}
-        >
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="speed-title">
-            <div className="modal__head">
-              <div>
-                <p className="eyebrow">Motorsteuerung</p>
-                <h2 id="speed-title" className="modal__title">
-                  Geschwindigkeit
-                </h2>
-              </div>
-              <button type="button" className="icon-button" aria-label="Geschwindigkeit schließen" onClick={closeSpeedModal}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
-                </svg>
-              </button>
-            </div>
-
-            <div className="modal__body">
-              <div className="field__row">
-                <span className="hint">Feedrate</span>
-                <strong className="speed-value">{feed} mm/min</strong>
-              </div>
-              <input
-                className="range"
-                type="range"
-                min={50}
-                max={1500}
-                step={50}
-                value={feed}
-                aria-label="Feedrate in mm pro Minute"
-                onChange={(event) => changeFeed(Number(event.target.value))}
-              />
-              <div className="range-labels">
-                <span>Langsam</span>
-                <span>Schnell</span>
-              </div>
-              <button type="button" className="touch-button touch-button--primary" onClick={closeSpeedModal}>
-                Übernehmen
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   )
 }

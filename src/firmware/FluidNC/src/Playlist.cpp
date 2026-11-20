@@ -357,6 +357,13 @@ void Playlist::finish(const char* why) {
     _last_pattern.shrink_to_fit();
     _resolved_index = SIZE_MAX;
     _pending_clear.clear();
+    // File/autoplay overrides belong to this run only; the next run either
+    // inherits the NVS settings or stages its own _req_* values.
+    _ov_mode        = -1;
+    _ov_shuffle     = -1;
+    _ov_pause       = -1;
+    _ov_pfs         = -1;
+    _clear_override = -1;
     _req_skip    = false;
     _skip_active = false;
     // Release the run-long SD hold (move-assign swaps _isSD into the
@@ -439,7 +446,7 @@ void Playlist::shuffleOrder() {
 // lines (a stray binary in /playlists) are dropped whole; the byte cap and
 // item cap bound the work.  Throws (FileStream) if the file can't be opened.
 template <typename Fn>
-static void scanValidLines(const std::string& path, Fn&& fn) {
+static void scanValidLines(const std::string& path, Fn&& fn, PlaylistParse::Options* options = nullptr) {
     FileStream  f(path.c_str(), "r", "sd");
     std::string line;
     line.reserve(96);
@@ -447,11 +454,18 @@ static void scanValidLines(const std::string& path, Fn&& fn) {
     size_t consumed = 0;
     size_t valid    = 0;
     bool   overlong = false;
+    bool   seen_path = false;
     auto   flush    = [&](const std::string& raw) -> bool {
+        // Only the header BEFORE the first pattern may carry directives.
+        // Later '#' lines stay ordinary comments (also inline after a path).
+        if (!seen_path && options) {
+            PlaylistParse::parse_directive(raw, *options);
+        }
         std::string p = PlaylistParse::clean_line(raw);
         if (p.empty()) {
             return true;
         }
+        seen_path = true;
         bool cont = fn(valid, p);
         valid++;
         return cont;
@@ -493,12 +507,16 @@ bool Playlist::loadPlaylist(const std::string& name) {
     // (resolveCurrent), so nothing but the count and the shuffle order lands
     // in RAM.  std::exception guards against a low-heap std::bad_alloc during
     // the scan (must degrade to "playlist didn't load", never abort()).
-    size_t count = 0;
+    size_t                count = 0;
+    PlaylistParse::Options opts;
     try {
-        scanValidLines(path, [&](size_t, const std::string&) {
-            count++;
-            return true;
-        });
+        scanValidLines(
+            path,
+            [&](size_t, const std::string&) {
+                count++;
+                return true;
+            },
+            &opts);
     } catch (std::filesystem::filesystem_error const& ex) {
         log_error("Playlist " << path << ": " << ex.what());
         return false;
@@ -513,6 +531,27 @@ bool Playlist::loadPlaylist(const std::string& name) {
     if (count == 0) {
         log_error("Playlist " << path << " has no patterns");
         return false;
+    }
+
+    // Per-file settings from leading # directives win over both the global
+    // $Playlist/* settings and the boot autostart overrides, but are applied
+    // to the in-memory per-run fields only -- never written to NVS.  The
+    // fields were staged from _req_* before loadPlaylist(), so file options
+    // also change the initial shuffle decision below.
+    if (opts.mode >= 0) {
+        _ov_mode = opts.mode;
+    }
+    if (opts.shuffle >= 0) {
+        _ov_shuffle = opts.shuffle;
+    }
+    if (opts.pause >= 0) {
+        _ov_pause = opts.pause;
+    }
+    if (opts.pause_from_start >= 0) {
+        _ov_pfs = opts.pause_from_start;
+    }
+    if (opts.clear >= 0) {
+        _clear_override = opts.clear;
     }
 
     _playlist_path = path;
@@ -536,7 +575,8 @@ bool Playlist::loadPlaylist(const std::string& name) {
     }
     _resolved_index = _index;
     log_info("playlist: " << name << " with " << count << " patterns, mode "
-                          << (runMode() == MODE_LOOP ? "loop" : "single") << (runShuffle() ? ", shuffled" : ""));
+                          << (runMode() == MODE_LOOP ? "loop" : "single") << (runShuffle() ? ", shuffled" : "")
+                          << ", pause " << runPause() << "s, clear " << (_clear_override >= 0 ? _clear_override : _clear_mode->get()));
     return true;
 }
 

@@ -22,14 +22,6 @@ import { PatternTab } from './ui/PatternTab'
 import { PlayerBar } from './ui/PlayerBar'
 import { SettingsTab } from './ui/SettingsTab'
 
-function stateTone(state: string): string {
-  if (state === 'Idle') return 'idle'
-  if (state === 'Hold') return 'hold'
-  if (state === 'Alarm' || state === 'ConfigAlarm') return 'alarm'
-  if (state === 'Run' || state === 'Cycle' || state === 'Home' || state === 'Jog') return 'busy'
-  return 'offline'
-}
-
 export function App() {
   const [settings, setSettings] = useState<ConnectionSettings>(() => loadSettings())
   const [activeTab, setActiveTab] = useState<Tab>('control')
@@ -48,29 +40,10 @@ export function App() {
   )
 
   const { status, error, lastUpdated, refresh } = useStatus(client)
-  const online = Boolean(status) && !error
-  const state = status?.state ?? (error ? 'Offline' : 'Verbinde …')
 
   return (
     <>
       <div className="app-shell">
-        <header className="app-header">
-          <div>
-            <p className="eyebrow">Polar Sandbox</p>
-            <h1 className="app-title">Sandtisch</h1>
-          </div>
-          {/* Status als Punkt: der Text steht nur daneben, wenn etwas
-              Aufmerksamkeit braucht (Alarm, Offline). */}
-          <span
-            className={`status-dot status-dot--${online ? stateTone(state) : 'offline'}`}
-            title={state}
-            role="status"
-            aria-label={`Status: ${state}`}
-          >
-            {state !== 'Idle' && state !== 'Run' && <span className="status-dot__label">{state}</span>}
-          </span>
-        </header>
-
         <main className="app-content">
           <div className={activeTab === 'patterns' ? undefined : 'is-hidden'}>
             <PatternTab client={client} status={status} onChanged={refresh} />

@@ -48,6 +48,14 @@ export function useSmoothProgress(status: SandStatus | null): number {
     const now = Date.now()
     const file = status.file ?? ''
     const previous = sample.current
+    // Kein Muster mehr gemeldet (z. B. direkt nach Abschluss): sofort "Kein
+    // Muster"/0 % zeigen statt den geglaetteten Endwert stehen zu lassen.
+    if (!file && !status.running) {
+      sample.current = null
+      rate.current = 0
+      setValue(0)
+      return
+    }
     // Pause: Firmware meldet "Hold:0"/"Hold:1", der Client normalisiert auf
     // "Hold". Waehrenddessen darf der Balken nicht weiterlaufen.
     const held = status.state === 'Hold'

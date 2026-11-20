@@ -10,7 +10,14 @@
 
   Playlists are plain text files on SD (default folder /playlists),
   one SD-relative pattern path per line; blank lines and lines starting
-  with # are ignored.
+  with # are ignored.  Leading #-lines may carry per-file settings (as
+   written by the web app); they override the $Playlist/* settings for
+   this run only and are never stored to NVS:
+     # shuffle=on|off
+     # repeat=on|off           (or mode=single|loop)
+     # pause=<sec>             (0..86400)
+     # pause_from_start=on|off
+     # clear=none|adaptive|in|out|sideway|random
 
   Config:
     playlist:

@@ -4,14 +4,13 @@
 //         (Playlist anlegen, Musterauswahl, Liste)
 // Uebernommen: Playlist benennen, Muster auswaehlen, Reihenfolge festlegen,
 // Speichern als Textdatei auf der SD-Karte.
-// Angepasst (Eigenentwicklung der Bedienung): Alles liegt in einem Dialog -
-// erst die fertige Playlist oben (Reihenfolge per Ziehen), darunter das
-// Muster-Raster zum Hinzufuegen. Vorher brauchte man drei Schritte
-// (Muster antippen, Leiste, Dialog). Beim Bearbeiten einer vorhandenen
-// Playlist wird deren Inhalt geladen und wieder zurueckgeschrieben.
+// Angepasst (Eigenentwicklung der Bedienung): Der Dialog fuehrt in drei
+// Schritten durch Name -> Muster/Reihenfolge -> Einstellungen. Beim Bearbeiten
+// werden die Einstellungen aus den fuehrenden #-Direktiven der Datei gelesen.
 //
-// Die Playlist bleibt eine `.txt` auf der SD-Karte: eine Zeile je Muster
-// (Format: PlaylistParse.cpp, Start via `$Playlist/Run`).
+// Die Playlist bleibt eine `.txt` auf der SD-Karte: fuehrende Kommentarzeilen
+// mit Einstellungen, danach eine Musterzeile pro Eintrag (siehe
+// PlaylistParse.cpp / Playlist.cpp in der Firmware, Start via `$Playlist/Run`).
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
@@ -26,6 +25,29 @@ export interface PlaylistDialogProps {
   filename?: string
   onClose: () => void
   onSaved: (message: string) => void
+}
+
+/** Clearmodus zwischen zwei Mustern (Values der Firmware CLEAR_*). */
+export type PlaylistClearMode = 'none' | 'adaptive' | 'in' | 'out' | 'sideway' | 'random'
+
+/** Einstellungen, die nur fuer diese Playlist-Datei gelten. */
+export interface PlaylistSettings {
+  shuffle: boolean
+  /** Endlos wiederholen (Firmware: mode=loop). */
+  repeat: boolean
+  /** Pause zwischen Mustern in Sekunden. */
+  pause: number
+  /** Pause ab Musterstart statt ab Musterende rechnen. */
+  pauseFromStart: boolean
+  clear: PlaylistClearMode
+}
+
+export const DEFAULT_PLAYLIST_SETTINGS: PlaylistSettings = {
+  shuffle: false,
+  repeat: false,
+  pause: 0,
+  pauseFromStart: false,
+  clear: 'none',
 }
 
 /** Dateinamen auf sichere Zeichen reduzieren (SD-Karte, URLs, Kommandos). */
@@ -57,29 +79,76 @@ export function patternFolder(path: string): string {
   return parts.length > 1 ? parts.slice(0, -1).join('/') : ''
 }
 
-/**
- * Playlist-Inhalt bauen: eine Musterzeile pro Eintrag.
- * Die Firmware ergaenzt zwar selbst einen fuehrenden `/`, wir schreiben aber
- * direkt den vollstaendigen Pfad `/patterns/<datei>`.
- */
-export function buildPlaylistContent(patterns: string[]): string {
-  const header = `# Sandtisch-Playlist (${patterns.length} Muster)\n`
-  return header + patterns.map((path) => (path.startsWith('/') ? path : `/patterns/${path}`)).join('\n') + '\n'
+function pauseValue(seconds: number): number {
+  if (!Number.isFinite(seconds)) return 0
+  return Math.max(0, Math.min(86400, Math.round(seconds)))
 }
 
-/** Playlist-Datei der Firmware lesen (eine Zeile je Muster). */
+/**
+ * Playlist-Inhalt bauen: erst die Einstellungen als führende #-Direktiven,
+ * dann eine Musterzeile pro Eintrag. Die Firmware ergänzt selbst einen
+ * führenden `/`, wir schreiben direkt den vollständigen Pfad.
+ */
+export function buildPlaylistContent(patterns: string[], settings: PlaylistSettings = DEFAULT_PLAYLIST_SETTINGS): string {
+  const header = [
+    '# Sandtisch-Playlist',
+    `# shuffle=${settings.shuffle ? 'on' : 'off'}`,
+    `# repeat=${settings.repeat ? 'on' : 'off'}`,
+    `# pause=${pauseValue(settings.pause)}`,
+    `# pause_from_start=${settings.pauseFromStart ? 'on' : 'off'}`,
+    `# clear=${settings.clear}`,
+  ]
+  return (
+    header.join('\n') +
+    '\n' +
+    patterns.map((path) => (path.startsWith('/') ? path : `/patterns/${path}`)).join('\n') +
+    '\n'
+  )
+}
+
+/** Playlist-Datei lesen: Muster und die führenden Einstellungs-Direktiven. */
+export function parsePlaylistFile(text: string): { patterns: string[]; settings: PlaylistSettings } {
+  const settings: PlaylistSettings = { ...DEFAULT_PLAYLIST_SETTINGS }
+  const patterns: string[] = []
+  for (const raw of text.split(/\r?\n/)) {
+    // Direktiven stehen nur vor dem ersten Muster.
+    if (patterns.length === 0 && raw.trim().startsWith('#')) {
+      const directive = /^#\s*([a-z_]+)\s*=\s*(\S+)/i.exec(raw.trim())
+      if (directive) {
+        const key = directive[1].toLowerCase()
+        const value = directive[2].toLowerCase()
+        const on = value === 'on' || value === '1' || value === 'true' || value === 'yes'
+        const off = value === 'off' || value === '0' || value === 'false' || value === 'no'
+        if (key === 'shuffle' && (on || off)) settings.shuffle = on
+        else if (key === 'repeat' && (on || off)) settings.repeat = on
+        else if (key === 'mode') settings.repeat = value === 'loop' || (value === '1' || on)
+        else if (key === 'pause') {
+          const seconds = Number(value)
+          if (Number.isFinite(seconds)) settings.pause = pauseValue(seconds)
+        } else if (key === 'pause_from_start' && (on || off)) settings.pauseFromStart = on
+        else if (key === 'clear' && ['none', 'adaptive', 'in', 'out', 'side', 'sideway', 'random'].includes(value)) {
+          settings.clear = value === 'side' ? 'sideway' : (value as PlaylistClearMode)
+        }
+      }
+      continue
+    }
+    const line = raw.split('#')[0].trim()
+    if (line) patterns.push(line.startsWith('/') ? line : `/patterns/${line}`)
+  }
+  return { patterns, settings }
+}
+
+/** Rueckwaerts kompatibel: nur die Musterzeilen einer Playlist-Datei. */
 export function parsePlaylistContent(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.split('#')[0].trim())
-    .filter(Boolean)
-    .map((line) => (line.startsWith('/') ? line : `/patterns/${line}`))
+  return parsePlaylistFile(text).patterns
 }
 
 export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: PlaylistDialogProps) {
+  const [step, setStep] = useState(1)
   const [patterns, setPatterns] = useState<string[]>([])
   const [picked, setPicked] = useState<string[]>([])
   const [name, setName] = useState(mode === 'edit' ? withoutExtension(filename ?? '') : '')
+  const [settings, setSettings] = useState<PlaylistSettings>({ ...DEFAULT_PLAYLIST_SETTINGS })
   const [filter, setFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -93,7 +162,11 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
     if (mode === 'edit' && filename) {
       tasks.push(
         client.fetchFile(`/playlists/${filename}`).then((text) => {
-          if (!cancelled) setPicked(parsePlaylistContent(text))
+          if (!cancelled) {
+            const parsed = parsePlaylistFile(text)
+            setPicked(parsed.patterns)
+            setSettings(parsed.settings)
+          }
         }),
       )
     }
@@ -136,13 +209,14 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
   async function save() {
     if (picked.length === 0) {
       setError('Bitte mindestens ein Muster auswählen.')
+      setStep(2)
       return
     }
     const target = mode === 'edit' && filename ? `/playlists/${filename}` : `/playlists/${toPlaylistFile(name)}`
     setBusy(true)
     setError(null)
     try {
-      await client.upload(target, buildPlaylistContent(picked))
+      await client.upload(target, buildPlaylistContent(picked, settings))
       onSaved(
         mode === 'edit'
           ? `${target} mit ${picked.length} Mustern gespeichert`
@@ -156,6 +230,8 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
     }
   }
 
+  const canContinue = step === 1 ? (mode === 'edit' || name.trim().length > 0) : picked.length > 0
+
   return (
     <div className="sheet-backdrop" role="presentation" onClick={onClose}>
       <div
@@ -167,117 +243,232 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
       >
         <div className="sheet__grip" aria-hidden="true" />
         <div className="sheet__head">
-          <h3>{mode === 'edit' ? 'Playlist bearbeiten' : 'Neue Playlist'}</h3>
+          <div>
+            <h3>{mode === 'edit' ? 'Playlist bearbeiten' : 'Neue Playlist'}</h3>
+            <span className="wizard__count">Schritt {step} von 3</span>
+          </div>
           <button type="button" className="icon-button" aria-label="Schließen" onClick={onClose}>
             ✕
           </button>
         </div>
-
-        <label className="field">
-          <span>Name</span>
-          <input
-            type="text"
-            value={name}
-            placeholder="z. B. abend"
-            disabled={mode === 'edit'}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-
-        <div className="sheet__head sheet__head--sub">
-          <h4>Muster in der Playlist ({picked.length})</h4>
-          <span>Griff ziehen zum Sortieren</span>
+        <div className="wizard__dots" aria-hidden="true">
+          {[1, 2, 3].map((number) => (
+            <span key={number} className={number <= step ? 'wizard__dot wizard__dot--on' : 'wizard__dot'} />
+          ))}
         </div>
 
-        {picked.length === 0 ? (
-          <p className="hint">Noch keine Muster. Unten antippen, um welche hinzuzufügen.</p>
-        ) : (
-          <ul className="sheet-list" ref={listRef}>
-            {picked.map((path, index) => {
-              const isDragged = drag?.index === index
-              const offset = isDragged ? drag.dy : offsetFor(index)
-              return (
-                <li
-                  key={path}
-                  data-drag-row
-                  className={`sheet-row${isDragged ? ' sheet-row--drag' : ''}`}
-                  style={{ transform: `translateY(${offset}px)` }}
-                >
-                  <button
-                    type="button"
-                    className="sheet-row__grip"
-                    aria-label={`${patternLabel(path)} verschieben`}
-                    onPointerDown={(event) => beginDrag(index, event)}
-                  >
-                    ⠿
-                  </button>
-                  <PatternThumb client={client} path={path} size={40} />
-                  <span className="sheet-row__name">{patternLabel(path)}</span>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={`${patternLabel(path)} entfernen`}
-                    onClick={() => toggle(path)}
-                  >
-                    ✕
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
+        {step === 1 && (
+          <>
+            <p className="hint">Zuerst bekommt die Playlist einen Namen. Daraus wird die Datei auf der SD-Karte.</p>
+            <label className="field">
+              <span>Name</span>
+              <input
+                type="text"
+                value={name}
+                placeholder="z. B. abend"
+                disabled={mode === 'edit'}
+                maxLength={60}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <p className="hint">Datei: /playlists/{toPlaylistFile(name || 'playlist')}</p>
+          </>
         )}
 
-        <div className="sheet__head sheet__head--sub">
-          <h4>Muster wählen</h4>
-          <span>{patterns.length} auf der SD-Karte</span>
-        </div>
+        {step === 2 && (
+          <>
+            <div className="sheet__head sheet__head--sub">
+              <h4>Muster in der Playlist ({picked.length})</h4>
+              <span>Greifen oder Pfeile zum Sortieren</span>
+            </div>
 
-        <input
-          className="sheet__search"
-          type="search"
-          value={filter}
-          placeholder="Muster suchen …"
-          onChange={(event) => setFilter(event.target.value)}
-        />
+            {picked.length === 0 ? (
+              <p className="hint">Noch keine Muster. Unten antippen, um welche hinzuzufügen.</p>
+            ) : (
+              <ul className="sheet-list" ref={listRef}>
+                {picked.map((path, index) => {
+                  const isDragged = drag?.index === index
+                  const offset = isDragged ? drag.dy : offsetFor(index)
+                  return (
+                    <li
+                      key={path}
+                      data-drag-row
+                      className={`sheet-row${isDragged ? ' sheet-row--drag' : ''}`}
+                      style={{ transform: `translateY(${offset}px)` }}
+                    >
+                      <button
+                        type="button"
+                        className="sheet-row__grip"
+                        aria-label={`${patternLabel(path)} verschieben`}
+                        onPointerDown={(event) => beginDrag(index, event)}
+                      >
+                        ⠿
+                      </button>
+                      <PatternThumb client={client} path={path} size={40} />
+                      <span className="sheet-row__name">{patternLabel(path)}</span>
+                      <button
+                        type="button"
+                        className="sheet-row__arrow"
+                        aria-label={`${patternLabel(path)} nach oben`}
+                        disabled={index === 0}
+                        onClick={() => reorder(index, index - 1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="sheet-row__arrow"
+                        aria-label={`${patternLabel(path)} nach unten`}
+                        disabled={index === picked.length - 1}
+                        onClick={() => reorder(index, index + 1)}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`${patternLabel(path)} entfernen`}
+                        onClick={() => toggle(path)}
+                      >
+                        ✕
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
 
-        <div className="pattern-grid pattern-grid--compact">
-          {visiblePatterns.length === 0 && <p className="hint">{loading ? 'Lade Muster …' : 'Keine Muster gefunden.'}</p>}
-          {visiblePatterns.map((path) => {
-            const selected = picked.includes(path)
-            const folder = patternFolder(path)
-            return (
-              <button
-                key={path}
-                type="button"
-                className={`pattern-card${selected ? ' pattern-card--on' : ''}`}
-                aria-pressed={selected}
-                onClick={() => toggle(path)}
-              >
-                <span className="pattern-card__cover">
-                  <PatternThumb client={client} path={path} size={72} label={`Muster ${patternLabel(path)}`} />
-                  {selected && (
-                    <span className="pattern-card__check" aria-hidden="true">
-                      ✓
+            <div className="sheet__head sheet__head--sub">
+              <h4>Muster wählen</h4>
+              <span>{patterns.length} auf der SD-Karte</span>
+            </div>
+
+            <input
+              className="sheet__search"
+              type="search"
+              value={filter}
+              placeholder="Muster suchen …"
+              onChange={(event) => setFilter(event.target.value)}
+            />
+
+            <div className="pattern-grid pattern-grid--compact">
+              {visiblePatterns.length === 0 && <p className="hint">{loading ? 'Lade Muster …' : 'Keine Muster gefunden.'}</p>}
+              {visiblePatterns.map((path) => {
+                const selected = picked.includes(path)
+                const folder = patternFolder(path)
+                return (
+                  <button
+                    key={path}
+                    type="button"
+                    className={`pattern-card${selected ? ' pattern-card--on' : ''}`}
+                    aria-pressed={selected}
+                    onClick={() => toggle(path)}
+                  >
+                    <span className="pattern-card__cover">
+                      <PatternThumb client={client} path={path} size={72} label={`Muster ${patternLabel(path)}`} />
+                      {selected && (
+                        <span className="pattern-card__check" aria-hidden="true">
+                          ✓
+                        </span>
+                      )}
                     </span>
-                  )}
-                </span>
-                <span className="pattern-card__name">{patternLabel(path)}</span>
-                {folder && <span className="pattern-card__folder">{folder}</span>}
-              </button>
-            )
-          })}
-        </div>
+                    <span className="pattern-card__name">{patternLabel(path)}</span>
+                    {folder && <span className="pattern-card__folder">{folder}</span>}
+                  </button>
+                )
+              })}
+            </div>
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <p className="hint">Diese Einstellungen liegen in der Playlist-Datei und gelten nur fuer diesen Ablauf.</p>
+            <label className="studio-check">
+              <input
+                type="checkbox"
+                checked={settings.shuffle}
+                onChange={(event) => setSettings((current) => ({ ...current, shuffle: event.target.checked }))}
+              />
+              Muster in zufälliger Reihenfolge (Shuffle)
+            </label>
+            <label className="studio-check">
+              <input
+                type="checkbox"
+                checked={settings.repeat}
+                onChange={(event) => setSettings((current) => ({ ...current, repeat: event.target.checked }))}
+              />
+              Endlos wiederholen (Repeat)
+            </label>
+            <label className="field">
+              <span>Pause zwischen Mustern (Sekunden)</span>
+              <input
+                type="number"
+                min={0}
+                max={86400}
+                step={1}
+                value={settings.pause}
+                onChange={(event) =>
+                  setSettings((current) => ({ ...current, pause: pauseValue(Number(event.target.value)) }))
+                }
+              />
+            </label>
+            <label className="studio-check">
+              <input
+                type="checkbox"
+                checked={settings.pauseFromStart}
+                onChange={(event) => setSettings((current) => ({ ...current, pauseFromStart: event.target.checked }))}
+              />
+              Pause ab Musterstart rechnen
+            </label>
+            <label className="field">
+              <span>Clean-Muster zwischen den Mustern</span>
+              <select
+                value={settings.clear}
+                onChange={(event) =>
+                  setSettings((current) => ({ ...current, clear: event.target.value as PlaylistClearMode }))
+                }
+              >
+                <option value="none">Keins</option>
+                <option value="adaptive">Automatisch (Startpunkt prüfen)</option>
+                <option value="in">Von außen nach innen</option>
+                <option value="out">Von innen nach außen</option>
+                <option value="sideway">Seitlich</option>
+                <option value="random">Zufällig</option>
+              </select>
+              <small>Das Clean-Muster läuft vor jedem Muster dieser Playlist.</small>
+            </label>
+          </>
+        )}
 
         {error && <p className="notice notice--error">{error}</p>}
 
-        <button
-          type="button"
-          className="touch-button touch-button--primary sheet__save"
-          disabled={busy || picked.length === 0}
-          onClick={() => void save()}
-        >
-          {busy ? 'Speichert …' : mode === 'edit' ? 'Änderungen speichern' : 'Playlist anlegen'}
-        </button>
+        <div className="wizard__nav">
+          {step > 1 && (
+            <button type="button" className="touch-button" onClick={() => setStep(step - 1)}>
+              Zurück
+            </button>
+          )}
+          {step < 3 ? (
+            <button
+              type="button"
+              className="touch-button touch-button--primary"
+              disabled={!canContinue}
+              onClick={() => setStep(step + 1)}
+            >
+              Weiter
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="touch-button touch-button--primary"
+              disabled={busy || picked.length === 0}
+              onClick={() => void save()}
+            >
+              {busy ? 'Speichert …' : mode === 'edit' ? 'Änderungen speichern' : 'Playlist anlegen'}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )

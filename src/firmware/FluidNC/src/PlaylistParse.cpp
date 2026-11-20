@@ -4,6 +4,7 @@
 #include "PlaylistParse.h"
 
 #include <cstdio>
+#include <cstdlib>  // strtol
 #include <cstring>
 #include <strings.h>  // strcasecmp
 
@@ -29,6 +30,87 @@ namespace PlaylistParse {
             p = e;
         }
         return false;
+    }
+
+    bool parse_directive(const std::string& raw, Options& options) {
+        size_t begin = raw.find_first_not_of(" \t\r");
+        if (begin == std::string::npos || raw[begin] != '#') {
+            return false;
+        }
+        std::string body = raw.substr(begin + 1);
+        size_t      eq   = body.find('=');
+        if (eq == std::string::npos) {
+            return false;  // ordinary comment, e.g. "# Sandtisch-Playlist"
+        }
+
+        auto trim = [](const std::string& s) {
+            size_t b = s.find_first_not_of(" \t\r");
+            if (b == std::string::npos) {
+                return std::string();
+            }
+            size_t e = s.find_last_not_of(" \t\r");
+            return s.substr(b, e - b + 1);
+        };
+        std::string key   = trim(body.substr(0, eq));
+        std::string value = trim(body.substr(eq + 1));
+
+        int on_off = -1;
+        auto flag  = [&](const std::string& v) {
+            if (strcasecmp(v.c_str(), "on") == 0 || strcasecmp(v.c_str(), "true") == 0 ||
+                strcasecmp(v.c_str(), "yes") == 0 || v == "1") {
+                on_off = 1;
+            } else if (strcasecmp(v.c_str(), "off") == 0 || strcasecmp(v.c_str(), "false") == 0 ||
+                       strcasecmp(v.c_str(), "no") == 0 || v == "0") {
+                on_off = 0;
+            }
+            return on_off >= 0;
+        };
+
+        if (strcasecmp(key.c_str(), "shuffle") == 0) {
+            if (!flag(value)) {
+                return false;
+            }
+            options.shuffle = on_off;
+        } else if (strcasecmp(key.c_str(), "repeat") == 0) {
+            if (!flag(value)) {
+                return false;
+            }
+            options.mode = on_off;  // repeat=on -> loop, off -> single
+        } else if (strcasecmp(key.c_str(), "mode") == 0) {
+            if (strcasecmp(value.c_str(), "loop") == 0) {
+                options.mode = 1;
+            } else if (strcasecmp(value.c_str(), "single") == 0) {
+                options.mode = 0;
+            } else if (flag(value)) {
+                options.mode = on_off;
+            } else {
+                return false;
+            }
+        } else if (strcasecmp(key.c_str(), "pause") == 0) {
+            char* end = nullptr;
+            long  sec = strtol(value.c_str(), &end, 10);
+            if (end == value.c_str() || *end) {
+                return false;  // not a plain number
+            }
+            if (sec < 0) {
+                sec = 0;
+            } else if (sec > 86400) {
+                sec = 86400;  // matches $Playlist/PauseTime bounds
+            }
+            options.pause = static_cast<int>(sec);
+        } else if (strcasecmp(key.c_str(), "pause_from_start") == 0) {
+            if (!flag(value)) {
+                return false;
+            }
+            options.pause_from_start = on_off;
+        } else if (strcasecmp(key.c_str(), "clear") == 0) {
+            if (!parse_clear_mode(value.c_str(), options.clear)) {
+                return false;
+            }
+        } else {
+            return false;
+        }
+        return true;
     }
 
     std::string clean_line(const std::string& raw) {

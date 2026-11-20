@@ -147,7 +147,7 @@ export function PlaylistPanel({
         <h3>Playlists</h3>
         <button
           type="button"
-          className="icon-button icon-button--add"
+          className="round-add"
           aria-label="Neue Playlist"
           title="Neue Playlist"
           onClick={onCreate}

@@ -1271,6 +1271,13 @@ namespace WebUI {
         if (!requireSandKey()) {
             return;
         }
+        // Homing darf nur aus Idle/Alarm laufen (Protocol.cpp). Waehrend ein
+        // Muster läuft oder pausiert ist, zuerst einen sauberen Stop anstossen;
+        // der Main-Loop fuehrt $H dann aus, sobald der Job beendet ist. Ohne
+        // diesen Schritt kam ein Home-Klick im aktiven Zustand nichts an.
+        if (Job::active()) {
+            protocol_send_event(&stopJobEvent);
+        }
         protocol_send_event(&startHomeEvent);
         _webserver->send(200, "text/plain", "ok");
     }

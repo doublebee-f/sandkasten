@@ -13,7 +13,6 @@ import type { SandStatus } from '../api/types'
 import { useSmoothProgress } from '../hooks/useSmoothProgress'
 import { PatternThumb } from './PatternThumb'
 import { PlayerModal } from './PlayerModal'
-import { StartSheet } from './StartSheet'
 
 interface PlayerBarProps {
   client: TableClient
@@ -39,8 +38,6 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [modal, setModal] = useState<'player' | null>(null)
-  /** Blatt "Was abspielen?" */
-  const [startOpen, setStartOpen] = useState(false)
 
   const file = status?.file ?? ''
   const title = file ? displayName(file) : 'Kein Muster'
@@ -134,18 +131,6 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
                   </svg>
                 )}
               </button>
-
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Was abspielen?"
-                title="Was abspielen?"
-                onClick={() => setStartOpen(true)}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M4 6h16M4 12h10M4 18h7M17 16v5m-2.5-2.5h5" strokeLinecap="round" />
-                </svg>
-              </button>
             </div>
           </div>
         </div>
@@ -159,8 +144,6 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
           onClose={() => setModal(null)}
         />
       )}
-
-      {startOpen && <StartSheet client={client} onClose={() => setStartOpen(false)} onStarted={refresh} />}
     </>
   )
 }

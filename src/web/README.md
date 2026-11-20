@@ -3,12 +3,13 @@
 Browser-App zur Bedienung des Sandtischs: Muster erzeugen, als `.thr` exportieren,
 auf die SD-Karte des ESP32 laden, starten und den Fortschritt beobachten.
 
-**Status: M1 (senkrechter Schnitt) mit Musterstudio, Player, Playlists und LEDs.**
+**Status: Musterstudio, Musterbibliothek, Player, Playlists mit Einstellungen und LEDs.**
 Layerbasierte Mustererzeugung (22 Formen inkl. Labyrinth, Fraktalen, Flächenfüllern
 und den generativen Sandify-Formen Voronoi, Rauschwellen, Chladni, Fraktales
 Spirograph, Tessellation Twist und V1 Engineering), Vorschau, Upload,
-Start/Stopp/Pause, Status, Live-Geschwindigkeit, Playlist-Editor, LED-Editor und
-ein Spotify-artiger Player. Bibliothek, OTA und Passwort-Verwaltung folgen in M2/M3.
+Start/Stopp/Pause, Status, Live-Geschwindigkeit, Musterbibliothek (Anzeige/Löschen),
+Playlist-Editor mit Shuffle/Repeat/Pause/Clear pro Datei, LED-Editor und ein
+Spotify-artiger Player. **Offen:** OTA und API-Passwort; der Test am echten Tisch steht aus.
 
 Die Oberfläche übernimmt das eigene mobile Tab-Design „Polar Sandbox" (drei
 Tabs, runde Sandbett-Vorschau, Player-Leiste, dunkle Palette) und nutzt bewusst
@@ -61,7 +62,7 @@ wenn die App von derselben Origin geladen wird (z. B. wenn sie später vom Tisch
 selbst oder aus einem Hosting mit passenden Headern kommt). Im Dev-Server
 blockiert der Browser das wegen CORS.
 
-## Bedienung (M1)
+## Bedienung
 
 Die App hat drei Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
 
@@ -79,8 +80,11 @@ Die App hat drei Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
    Muster startet. Darunter sitzt die
    **Transport-Leiste wie beim
    Kassettenrecorder**: Pause, Stop, Home, Unlock, Neu laden – nur Symbole in
-   einer Reihe. Die Kachel **Feed** öffnet die Geschwindigkeit
-   (`/sand_feed?mm=…`, wirkt auch mitten im Muster, ohne Flash-Schreiben).
+   einer Reihe. Der Verbindungsstatus sitzt als Punkt in der Anzeige; bei
+   Alarm/Offline steht ein Text dabei. **Home** geht auch während eines Laufs:
+   die Firmware stoppt das Muster zuerst sauber und homt danach. Die
+   Geschwindigkeit wird im **Statusblatt** eingestellt (`/sand_feed?mm=…`,
+   wirkt auch mitten im Muster, ohne Flash-Schreiben).
    Der **Fortschritt** steht nur noch im Player (unten) – er wird zwischen
    den Abfragen hochgerechnet und läuft dadurch nicht mehr im Sekundentakt
    ruckelnd.
@@ -94,12 +98,13 @@ das **„i"** oben rechts öffnet die Feineinstellungen mit diesen Hooks und den
 Kugel-Parametern. Alle Werte gehen live über `/sand_led`, also ohne
 Flash-Schreiben und auch mitten im Muster.
 
-2. **Muster**: eine Übersicht mit zwei Kacheln.
-   **Musterstudio** (mit Live-Vorschau des aktuellen Standes) öffnet das
-   Studio als Blatt über die ganze Höhe: Formen kombinieren, verbinden, am
-   Tischrand beschneiden und als `.thr` exportieren. Beim Hochladen entsteht
-   zusätzlich ein 512×512-Vorschaubild auf der SD-Karte (`ST-014`). Jeder
-   Layer hat eine
+2. **Muster**: zwei Kacheln, **Muster** und **Playlist**. Die Kachel **Muster**
+   öffnet die Bibliothek der gespeicherten `.thr`-Dateien (Liste mit
+   Mini-Vorschau, Löschen; **+** öffnet das Musterstudio). Das
+   **Musterstudio** (mit Live-Vorschau des aktuellen Standes) läuft als Blatt
+   über die ganze Höhe: Formen kombinieren, verbinden, am Tischrand
+   beschneiden und als `.thr` exportieren. Beim Hochladen entsteht zusätzlich
+   ein 512×512-Vorschaubild auf der SD-Karte (`ST-014`). Jeder Layer hat eine
    Form (Polygon, Stern, Kreis, Herz, Reuleaux, Rose, Kleeblatt, Netz,
    Wischer, Kreispacker, Flächenfüller, Flusskacheln, fraktale Linien,
    Labyrinth, Punkt, Linienzug mit eigener Punkteliste sowie die generativen
@@ -112,22 +117,27 @@ Flash-Schreiben und auch mitten im Muster.
    (ziehen, Eckgriffe, Drehgriff) – eigene Zahlenfelder gibt es dafür nicht
    mehr. Start-/Endpunkt, Tischradius, `rho`-Maximum und Clear-Modus liegen
    im Einstellungsblatt (Zahnrad oben rechts).
+   Die Kachel **Playlist** öffnet die Playlist-Verwaltung mit Anlegen,
+   Bearbeiten und Löschen. Der Dialog führt in drei Schritten durch
+   **Name → Muster/Reihenfolge → Einstellungen**: Shuffle, Repeat, Pause
+   zwischen Mustern, Pause ab Musterstart und Clear-Modus. Diese Werte stehen
+   als führende `# key=value`-Zeilen in der `.txt`-Datei und gelten nur für
+   diesen Lauf (Firmware: `PlaylistParse.cpp`).
 3. **Einstellungen**: Verbindungsart (Mock/Proxy/Direkte URL), optionales
    API-Passwort, Verbindungstest und Diagnose (Heap, SD, MAC, Firmware).
 
 Über der Navigation bleibt die **Player-Leiste** immer sichtbar (Spotify-Stil):
-Muster-Thumbnail, Titel/Playlist/Status, Fortschritt sowie Weiter/Pause und der
-Knopf **„Was abspielen?"** — er öffnet ein Blatt mit den **Playlists**
-(Cover, Musterzahl) und den **Mustern** der SD-Karte (Raster mit
-Mini-Vorschau). Ein Tippen startet die Playlist bzw. das Muster; hier
-passiert also das Abspielen, während der Muster-Tab nur noch erzeugen und
-verwalten kennt.
+Muster-Thumbnail, Titel/Playlist/Status, Fortschritt sowie Weiter/Pause.
 Ein Klick auf das Cover öffnet den **großen Player** mit demselben
 Vorschaubild als großem Cover (SD-PNG oder statisches Relief, keine Live-Kugel),
 Fortschritt mit Zeiten, Stop/Pause/Weiter und einer Queue-Ansicht mit
-aktuellem und nächstem Muster. Die Live-Kugel bleibt im Steuerungs-Tab. Der
+aktuellem und nächstem Muster. Dort sitzt auch der Knopf **„Was abspielen?"**:
+Er öffnet das Blatt mit den **Playlists** (Cover, Musterzahl) und den
+**Mustern** der SD-Karte (Raster mit Mini-Vorschau). Ein Tippen startet die
+Playlist bzw. das Muster; die Live-Kugel bleibt im Steuerungs-Tab. Der
 Status wird mit ~1 Hz aus `/sand_status` gepollt; der Fortschritt wird zwischen
-den Abfragen hochgerechnet, damit der Balken nicht springt.
+den Abfragen hochgerechnet, damit der Balken nicht springt, und fällt ohne
+laufendes Muster sofort auf 0 % zurück.
 
 ## Tests und Build
 
@@ -184,11 +194,12 @@ die Muster identisch berechnet werden:
 | `src/ui/sandRender.ts` | Höhenfeld, Kugel/Wall, Relief-Schattierung und Stahlkugel — **portiert aus `original-source/sand.html`** (`SF-016`) |
 | `src/ui/PlayerBar.tsx` | Immer sichtbare Player-Leiste mit Fortschritt, Weiter/Pause/Queue |
 | `src/ui/PlayerModal.tsx` | Großer Spotify-Player: Live-Cover, Fortschritt, Queue |
-| `src/ui/PatternTab.tsx` | Muster-Tab als Übersicht: Studio- und Playlist-Kachel (`ST-010`) |
+| `src/ui/PatternTab.tsx` | Muster-Tab als Übersicht: Kacheln für Bibliothek und Playlists (`ST-010`) |
+| `src/ui/PatternLibrarySheet.tsx` | Bibliothek gespeicherter Muster: Vorschau, Löschen, Studio öffnen |
 | `src/ui/PatternStudio.tsx` | Musterstudio: Layer, Formparameter, Transformation, Export/Upload (`ST-007`) |
 | `src/ui/StudioPreview.tsx` | Studio-Vorschau mit Layern, Verbindungen, Live-Kugel und Touch-Transformationsrahmen (`ST-006`, `ST-009`) |
 | `src/ui/PlaylistPanel.tsx` | Playlists verwalten: Cover, Bearbeiten, Löschen (`ST-010`) |
-| `src/ui/PlaylistDialog.tsx` | Dialog zum Anlegen und Bearbeiten einer Playlist (`ST-010`) |
+| `src/ui/PlaylistDialog.tsx` | 3-Schritt-Dialog: Name, Muster/Reihenfolge, Einstellungen (`ST-010`) |
 | `src/ui/StartSheet.tsx` | Blatt „Was abspielen?“: Playlists und Muster starten (`ST-013`) |
 | `src/ui/usePlaylistItems.ts` | Inhalt einer Playlist laden (für Cover) (`ST-013`) |
 | `src/ui/PatternThumb.tsx` | Runde Mini-Vorschau eines Musters: SD-Bild zuerst, Relief aus `.thr` als Fallback (`ST-011`, `ST-014`, `SF-016`) |
@@ -235,6 +246,12 @@ die Muster identisch berechnet werden:
   (`/patterns/x.thr`); `#`-Kommentare und Leerzeilen werden ignoriert, ein
   fehlender führender `/` wird ergänzt. Start mit `$Playlist/Run=<name>` (`.txt`
   optional), weiter mit `$Playlist/Skip`, alles beenden mit `$Playlist/Stop`.
+- **Playlist-Einstellungen:** Führende `# shuffle=…`, `# repeat=…` (Alias
+  `mode=single|loop`), `# pause=<sek>`, `# pause_from_start=…` und `# clear=…`
+  überschreiben die globalen `$Playlist/*`-Werte nur für diesen Lauf; die
+  Firmware liest sie beim Laden der Datei (`PlaylistParse.cpp`).
+- **Homing:** `/sand_home` stoppt einen laufenden oder pausierten Job zuerst
+  sauber und startet die Referenzfahrt erst, wenn die Maschine Idle ist.
 - **`/sand_playlists`** liefert Dateinamen **mit** `.txt`, im Gegensatz zu
   `/sand_patterns` (Pfade relativ zu `/patterns`).
 - **`/sand_settings`** liefert alle Werte als **Strings** (z. B.
@@ -252,10 +269,9 @@ Playlist-Bereich und die LED-Browse-Oberfläche in **C6c**
 
 ## Nächste Schritte
 
-- **M2:** Musterbibliothek (Liste + Löschen), Presets für Studio-Layer,
-  Playlist-Pause/Shuffle-Einstellungen in der Oberfläche.
-- **M3:** OTA und optionales API-Passwort. Die LED-Hooks
-  (`LED/RunEffect`/`LED/IdleEffect`) sind bereits in Firmware und Editor
-  umgesetzt.
+- **Offen im Client:** Presets für Studio-Layer, OTA und optionales
+  API-Passwort. Die LED-Hooks (`LED/RunEffect`/`LED/IdleEffect`) sind bereits
+  in Firmware und Editor umgesetzt. Musterbibliothek und
+  Playlist-Einstellungen sind dagegen bereits enthalten.
 - **Sobald das Board da ist:** Proxy-Modus gegen `config.yaml` testen, Upload +
   `Run` auf der echten SD-Karte, `state = Idle` als Abschlusskriterium.

@@ -97,21 +97,13 @@ code {
 .app-shell {
   max-width: 42rem;
   margin: 0 auto;
-  padding: 20px 16px calc(11rem + env(safe-area-inset-bottom));
+  padding: 12px 16px calc(11rem + env(safe-area-inset-bottom));
 }
 
 @media (min-width: 640px) {
   .app-shell {
-    padding: 24px 24px calc(11rem + env(safe-area-inset-bottom));
+    padding: 16px 24px calc(11rem + env(safe-area-inset-bottom));
   }
-}
-
-.app-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 18px;
 }
 
 .eyebrow {
@@ -120,13 +112,6 @@ code {
   letter-spacing: 0.25em;
   text-transform: uppercase;
   color: var(--accent);
-}
-
-.app-title {
-  margin-top: 4px;
-  font-size: 1.5rem;
-  font-weight: 650;
-  line-height: 1.2;
 }
 
 .app-content {
@@ -375,6 +360,16 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
+/* Feed-Regler im Statusblatt (hinter dem "i" der Live-Anzeige). */
+.status-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 14px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
 /* --- Knoepfe ----------------------------------------------------------- */
 
 .touch-button {
@@ -548,6 +543,14 @@ code {
   border: 1px solid var(--line);
   border-radius: 1.5rem;
   background: rgba(24, 24, 27, 0.5);
+}
+
+/* Statuspunkt direkt in der Live-Anzeige (statt eigener Kopfzeile). */
+.sandbed-card > .status-dot {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 16px;
 }
 
 .metric-stack {
@@ -1792,10 +1795,18 @@ code {
   gap: 14px;
 }
 
-.hub-card {
+/* Zwei Kacheln: die Fläche öffnet die Verwaltung, das Plus das Anlegen. */
+.hub-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.hub-tile {
   display: flex;
+  min-width: 0;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   border: 1px solid var(--line);
   border-radius: 1.25rem;
   background: rgba(9, 9, 11, 0.5);
@@ -1806,55 +1817,123 @@ code {
   transition: border-color 0.15s, background 0.15s, transform 0.1s;
 }
 
-.hub-card:hover {
+.hub-tile:hover {
   border-color: var(--line-strong);
   background: rgba(255, 255, 255, 0.04);
 }
 
-.hub-card:active {
+.hub-tile:active {
   transform: scale(0.99);
 }
 
-.hub-card__preview {
+.hub-tile:hover strong {
+  color: var(--accent);
+}
+
+.hub-tile__preview {
   position: relative;
-  display: block;
-  height: 4.5rem;
-  width: 4.5rem;
+  display: flex;
+  height: 3.75rem;
+  width: 3.75rem;
   flex: none;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 50%;
   background: #1a1a1a;
+  font-size: 1.5rem;
+  color: var(--dim);
 }
 
-.hub-card__text {
+.hub-tile__text {
   min-width: 0;
   flex: 1;
 }
 
-.hub-card__text strong {
+.hub-tile__text strong {
   display: block;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
 }
 
-.hub-card__text small {
+.hub-tile__text small {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.68rem;
 }
 
-.hub-card__action {
+/* Plus in der Akzentfarbe – nur in den Blaettern, nicht in der Uebersicht. */
+.sheet__head-actions {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.round-add {
+  display: flex;
+  height: 2.25rem;
+  width: 2.25rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--accent-line);
   border-radius: 999px;
   background: var(--accent-soft);
-  padding: 5px 12px;
   color: var(--accent);
-  font-size: 0.72rem;
-  font-weight: 600;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.round-add:hover {
+  background: var(--accent);
+  color: #09090b;
+}
+
+@media (max-width: 380px) {
+  .hub-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Muster-Bibliothek im Blatt. */
+.library-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.library-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(9, 9, 11, 0.5);
+  padding: 8px;
+}
+
+.library-item__text {
+  min-width: 0;
+  flex: 1;
+}
+
+.library-item__text strong {
+  display: block;
+  font-size: 0.85rem;
+}
+
+.library-item__text small {
+  display: block;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 0.65rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Playlist-Verwaltung (Start, Bearbeiten, Loeschen) */
@@ -2232,6 +2311,64 @@ code {
   font-size: 0.82rem;
 }
 
+/* Pfeile zum Sortieren (neben dem Greifen, auch ohne Drag bedienbar). */
+.sheet-row__arrow {
+  display: flex;
+  height: 1.9rem;
+  width: 1.9rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.sheet-row__arrow:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.sheet-row__arrow:disabled {
+  opacity: 0.35;
+}
+
+/* Drei-Schritt-Dialog: Name -> Muster -> Einstellungen. */
+.wizard__count {
+  color: var(--dim);
+  font-size: 0.7rem;
+}
+
+.wizard__dots {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.wizard__dot {
+  height: 4px;
+  flex: 1;
+  border-radius: 99px;
+  background: var(--line);
+}
+
+.wizard__dot--on {
+  background: var(--accent);
+}
+
+.wizard__nav {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.wizard__nav .touch-button {
+  flex: 1;
+}
+
 @keyframes sheet-fade {
   from {
     opacity: 0;
@@ -2539,7 +2676,9 @@ code {
 
 .player-modal__footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  gap: 8px;
   border-top: 1px solid var(--line);
   padding-top: 14px;
 }

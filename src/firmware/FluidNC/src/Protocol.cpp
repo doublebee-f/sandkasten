@@ -453,8 +453,10 @@ void protocol_main_loop() {
         }
 
         // Run a web-requested home (/sand_home) here in the main task so its
-        // blocking homing loop is the only thing pumping segment prep.
-        if (rtStartHome && (state_is(State::Idle) || state_is(State::Alarm))) {
+        // blocking homing loop is the only thing pumping segment prep.  A
+        // queued stop must have really released the job first; otherwise a
+        // home click during a pattern could race the still-active file feed.
+        if (rtStartHome && !Job::active() && (state_is(State::Idle) || state_is(State::Alarm))) {
             rtStartHome = false;
             // Crash homing and the theta offset are polar concepts: on a
             // cartesian (CoreXY) gantry a blind crash drive or an X-mpos

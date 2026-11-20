@@ -1,4 +1,4 @@
-// Muster-Tab: Einstieg mit den beiden Arbeitsbereichen.
+// Muster-Tab: zwei kompakte Bereiche "Muster" und "Playlist".
 //
 // Quelle: original-source/myversion_app_firmware/sandtisch_projekt/_2_Software/_2_Frontend/src/lib/components/PatternTab.svelte
 //         original-source/myversion_app_firmware/sandtisch_projekt/_2_Software/_2_Frontend/src/lib/components/PatternGenerator.svelte
@@ -6,18 +6,17 @@
 // Uebernommen: Aufbau des Muster-Tabs (Generator-Panel, Playlist-Bereich),
 // grosses Vorschaufenster, Punktzahl als Chip, Primaeraktion am Panel-Ende.
 // Die Generatoren selbst liegen im portierten Musterstudio.
-// Angepasst (Eigenentwicklung der Bedienung): Das Tab ist jetzt eine
-// Uebersicht mit zwei Kacheln - "Musterstudio" und "Playlists". Beide
-// Bereiche oeffnen als Blatt (Bottom-Sheet) ueber die ganze Hoehe, statt
-// als zwei aufgeklappte Abschnitte untereinander. Dadurch bleibt das Tab
-// auf einem Blick lesbar und der Muster-Tab laeuft nicht mehr ueber
-// mehrere Bildschirmhoehen.
+// Angepasst (Eigenentwicklung der Bedienung): Statt zwei aufgeklappter
+// Abschnitte gibt es jetzt zwei Kacheln. Die Kachel oeffnet die Verwaltung als
+// Blatt; das Plus zum Anlegen sitzt dort oben in der Kopfzeile, damit die
+// Uebersicht ruhig bleibt. Starten passiert im Player ("Was abspielen").
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
 import { buildToolpath } from '../pattern/studio/pipeline'
 import { loadStudioState } from '../pattern/studio/state'
+import { PatternLibrarySheet } from './PatternLibrarySheet'
 import { PatternStudio } from './PatternStudio'
 import { PlaylistDialog } from './PlaylistDialog'
 import { PlaylistPanel } from './PlaylistPanel'
@@ -30,58 +29,138 @@ interface PatternTabProps {
 }
 
 export function PatternTab({ client, status, onChanged }: PatternTabProps) {
-  /** Zaehler fuer die Playlist-Liste: nach jedem Upload neu laden. */
+  /** Zaehler: nach jedem Upload/Dialog die Bibliothek neu lesen. */
   const [libraryVersion, setLibraryVersion] = useState(0)
-  /** Studio-Blatt offen? */
+  /** Blaetter: Musterstudio, Muster-Bibliothek und Playlist-Verwaltung. */
   const [studioOpen, setStudioOpen] = useState(false)
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [playlistOpen, setPlaylistOpen] = useState(false)
   /** Zaehler: nach dem Schliessen des Studios die Vorschau neu lesen. */
   const [studioVersion, setStudioVersion] = useState(0)
   /** Playlist-Dialog: neu anlegen oder vorhandene bearbeiten. */
   const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'edit'; filename: string } | null>(null)
-  /** Meldung aus dem Dialog (wird unten angezeigt). */
+  /** Meldung aus dem Dialog (wird im Playlist-Blatt angezeigt). */
   const [playlistMessage, setPlaylistMessage] = useState<string | null>(null)
+  /** Anzahl gespeicherter Muster/Playlists fuer die Kacheln. */
+  const [counts, setCounts] = useState({ patterns: 0, playlists: 0 })
 
   // Vorschau des aktuellen Studio-Inhalts (steht im localStorage).
   const studio = useMemo(() => loadStudioState(), [studioVersion])
   const toolpath = useMemo(() => buildToolpath(studio), [studio])
 
-  const layerCount = studio.layers.length
   const pointCount = toolpath.points.length
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([client.patterns(), client.playlists()])
+      .then(([patterns, playlists]) => {
+        if (!cancelled) setCounts({ patterns: patterns.length, playlists: playlists.length })
+      })
+      .catch(() => {
+        if (!cancelled) setCounts({ patterns: 0, playlists: 0 })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [client, libraryVersion, studioVersion])
+
+  function closeStudio() {
+    setStudioOpen(false)
+    setLibraryOpen(false)
+    setStudioVersion((value) => value + 1)
+    setLibraryVersion((value) => value + 1)
+    onChanged()
+  }
 
   return (
     <section className="tab-panel" aria-labelledby="pattern-title">
       <div className="panel hub">
         <div className="panel-heading">
           <h2 id="pattern-title" className="panel-title">
-            Musterstudio & Playlists
+            Muster
           </h2>
         </div>
 
-        <button type="button" className="hub-card" onClick={() => setStudioOpen(true)}>
-          <span className="hub-card__preview" aria-hidden="true">
-            <SandPreview vertices={toolpath.points} maxRadius={studio.machine.maxRadius} />
-          </span>
-          <span className="hub-card__text">
-            <strong>Musterstudio</strong>
-            <small>
-              {layerCount} {layerCount === 1 ? 'Layer' : 'Layer'} · {pointCount.toLocaleString('de-DE')} Punkte
-            </small>
-          </span>
-          <span className="hub-card__action">Öffnen</span>
-        </button>
+        <div className="hub-tiles">
+          <button type="button" className="hub-tile" onClick={() => setLibraryOpen(true)}>
+            <span className="hub-tile__preview" aria-hidden="true">
+              <SandPreview vertices={toolpath.points} maxRadius={studio.machine.maxRadius} />
+            </span>
+            <span className="hub-tile__text">
+              <strong>Muster</strong>
+              <small>
+                {counts.patterns} gespeichert · {pointCount.toLocaleString('de-DE')} Punkte
+              </small>
+            </span>
+          </button>
 
-        <PlaylistPanel
-          client={client}
-          refreshKey={libraryVersion}
-          message={playlistMessage}
-          onChanged={onChanged}
-          onCreate={() => setDialog({ mode: 'create' })}
-          onEdit={(filename) => setDialog({ mode: 'edit', filename })}
-        />
+          <button type="button" className="hub-tile" onClick={() => setPlaylistOpen(true)}>
+            <span className="hub-tile__preview hub-tile__preview--icon" aria-hidden="true">
+              ☰
+            </span>
+            <span className="hub-tile__text">
+              <strong>Playlist</strong>
+              <small>
+                {counts.playlists} {counts.playlists === 1 ? 'Playlist' : 'Playlists'} gespeichert
+              </small>
+            </span>
+          </button>
+        </div>
       </div>
 
+      {libraryOpen && (
+        <PatternLibrarySheet
+          client={client}
+          onClose={() => setLibraryOpen(false)}
+          onChanged={() => {
+            setLibraryVersion((value) => value + 1)
+            onChanged()
+          }}
+          onCreate={() => setStudioOpen(true)}
+        />
+      )}
+
+      {playlistOpen && (
+        <div
+          className="sheet-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setPlaylistOpen(false)
+          }}
+        >
+          <div
+            className="sheet sheet--tall"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Playlists verwalten"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="sheet__grip" aria-hidden="true" />
+            <div className="sheet__head">
+              <h3>Playlists</h3>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Schließen"
+                onClick={() => setPlaylistOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <PlaylistPanel
+              client={client}
+              refreshKey={libraryVersion}
+              message={playlistMessage}
+              onChanged={onChanged}
+              onCreate={() => setDialog({ mode: 'create' })}
+              onEdit={(filename) => setDialog({ mode: 'edit', filename })}
+            />
+          </div>
+        </div>
+      )}
+
       {studioOpen && (
-        <div className="sheet-backdrop" role="presentation" onClick={() => setStudioOpen(false)}>
+        <div className="sheet-backdrop" role="presentation" onClick={closeStudio}>
           <div
             className="sheet sheet--full"
             role="dialog"
@@ -92,15 +171,7 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
             <div className="sheet__grip" aria-hidden="true" />
             <div className="sheet__head">
               <h3>Musterstudio</h3>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Musterstudio schließen"
-                onClick={() => {
-                  setStudioOpen(false)
-                  setStudioVersion((value) => value + 1)
-                }}
-              >
+              <button type="button" className="icon-button" aria-label="Musterstudio schließen" onClick={closeStudio}>
                 ✕
               </button>
             </div>

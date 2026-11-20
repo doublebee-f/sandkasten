@@ -31,6 +31,23 @@ namespace PlaylistParse {
         Sideway,
     };
 
+    // Per-file settings from leading comment lines of a playlist.  -1 means
+    // "not set": the caller keeps its global $Playlist/* setting.  clear uses
+    // the CLEAR_* values above; mode uses 0=single / 1=loop.
+    struct Options {
+        int mode             = -1;
+        int shuffle          = -1;
+        int pause            = -1;
+        int pause_from_start = -1;
+        int clear            = -1;
+    };
+
+    // Read one leading `# key=value` line into options.  Returns true when a
+    // known directive was applied.  Only the web app's own header uses these;
+    // ordinary comments (and inline comments after paths) stay harmless.
+    // Keys: shuffle, repeat, mode, pause, pause_from_start, clear.
+    bool parse_directive(const std::string& raw, Options& options);
+
     // Clean one raw playlist line into a pattern path: strip a '#' comment,
     // trim surrounding whitespace, add a leading '/' when missing.  Returns
     // "" when the line is blank or comment-only (caller skips it).  This is

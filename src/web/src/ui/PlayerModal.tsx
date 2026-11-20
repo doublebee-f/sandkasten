@@ -17,6 +17,7 @@ import type { SandStatus } from '../api/types'
 import { useTableAction } from '../hooks/useTableAction'
 import { useSmoothProgress } from '../hooks/useSmoothProgress'
 import { PatternThumb } from './PatternThumb'
+import { StartSheet } from './StartSheet'
 
 interface PlayerModalProps {
   client: TableClient
@@ -47,6 +48,8 @@ function formatSeconds(total: number): string {
 
 export function PlayerModal({ client, status, refresh, onClose }: PlayerModalProps) {
   const [showQueue, setShowQueue] = useState(false)
+  /** Blatt "Was abspielen?" – jetzt hier neben der Queue statt in der Leiste. */
+  const [startOpen, setStartOpen] = useState(false)
   const { busy, message, run } = useTableAction(refresh)
 
   const file = status?.file ?? ''
@@ -249,6 +252,12 @@ export function PlayerModal({ client, status, refresh, onClose }: PlayerModalPro
             </div>
 
             <div className="player-modal__footer">
+              <button type="button" className="touch-button" onClick={() => setStartOpen(true)}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+                </svg>
+                Was abspielen
+              </button>
               <button type="button" className="touch-button" onClick={() => setShowQueue(true)}>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                   <path d="M4 6h16M4 12h10M4 18h7M17 16v5m-2.5-2.5h5" strokeLinecap="round" />
@@ -262,6 +271,17 @@ export function PlayerModal({ client, status, refresh, onClose }: PlayerModalPro
 
         {message && <p className={`notice ${message.includes(': ok') ? 'notice--ok' : 'notice--error'}`}>{message}</p>}
       </div>
+
+      {startOpen && (
+        <StartSheet
+          client={client}
+          onClose={() => setStartOpen(false)}
+          onStarted={() => {
+            refresh()
+            onClose()
+          }}
+        />
+      )}
     </div>
   )
 }

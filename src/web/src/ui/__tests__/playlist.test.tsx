@@ -35,12 +35,13 @@ describe('Playlist-Helfer', () => {
 describe('Muster-Tab', () => {
   const client = new TableClient('http://127.0.0.1:1')
 
-  it('zeigt die Uebersicht mit Studio und Playlists', () => {
+  it('zeigt zwei Kacheln mit Plus-Knoepfen fuer Muster und Playlist', () => {
     const html = renderToString(
       <PatternTab client={client} status={null} onChanged={() => {}} />,
     )
-    expect(html).toContain('Musterstudio')
-    expect(html).toContain('Playlists')
+    expect(html).toContain('Neues Muster erstellen')
+    expect(html).toContain('Neue Playlist erstellen')
+    expect(html).toContain('Playlist')
   })
 
   it('listet die Playlists und bietet das Anlegen an', () => {
