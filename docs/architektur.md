@@ -544,15 +544,11 @@ Weil Riemenscheiben-Durchmesser, Riemendehnung und Fertigungstoleranzen eingehen
 
 ### 6.2 Sicherheitsgrundsätze
 
-- **Software ist nie die einzige Schutzmaßnahme.** Not-Aus und mechanische Endanschläge gehören in die Hardware.
-- **Endschalter in NC-Logik** verdrahten (Drahtbruch wirkt wie ausgelöst).
-- **Verfahrwege** mechanisch so begrenzen, dass ein Softwarefehler keinen Schaden anrichtet.
-- **Homing nach jedem Stromausfall** erzwingen.
-- **LEDs** mit eigener Versorgung und Sicherung; sie dürfen die Bewegungssteuerung nicht abschalten.
-- **4 MB Flash** sind das Minimum; unser V2.1 liegt genau dort — Flash-Budget bei Updates im Auge behalten.
-- **mDNS sparsam** einsetzen (≤ 10 Anfragen/s), sonst Heap-Kollaps.
-- **Status-Polling** bei Heap-Druck sofort zurückfahren.
-- **ADC-Pins** (siehe `config.yaml`) niemals mit 5 V beaufschlagen; nur 3,3-V-Potentiometer.
+Kurzform: **Software ist nie die einzige Schutzmaßnahme** — Not-Aus und
+mechanische Endanschläge gehören in die Hardware, Homing nach Stromausfall
+erzwingen. Die vollständigen Regeln (NC-Logik, LEDs, Flash-Budget, mDNS,
+Polling, ADC) stehen in [`sicherheit.md`](sicherheit.md); dort stehen auch die
+Abnahmekriterien.
 
 ---
 

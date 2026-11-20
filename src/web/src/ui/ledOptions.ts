@@ -2,7 +2,7 @@
 //
 // Quelle: src/firmware/FluidNC/src/Leds.cpp (Effekt- und Paletten-IDs)
 //         src/firmware/FluidNC/src/Leds.h (Bedeutung der $LED/...-Werte)
-//         src/firmware/COMMANDS.md (Tabelle: Wirkung, Farbquelle, Speed- und
+//         docs/firmware/COMMANDS.md (Tabelle: Wirkung, Farbquelle, Speed- und
 //         Intensity-Bedeutung je Effekt; Paletten-Tabellen)
 //         original-source/myversion_app_firmware/sandtisch_projekt/_2_Software/_2_Frontend/src/lib/components/ControlTab.svelte
 // Uebernommen: Reihenfolge und Namen der Effekte/Paletten der Firmware sowie

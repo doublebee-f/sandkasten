@@ -5,7 +5,7 @@
 //         ("While Playing" / "When Idle" als Zustands-Hooks)
 //         original-source/dune-weaver/frontend/src/pages/BrowsePage.tsx
 //         (eigenes Browse-Modal mit animierter Vorschau)
-//         src/firmware/COMMANDS.md (Wirkung, Farbquelle, Speed- und
+//         docs/firmware/COMMANDS.md (Wirkung, Farbquelle, Speed- und
 //         Intensity-Bedeutung je Effekt)
 //         src/firmware/FluidNC/src/Leds.cpp / Leds.h (Effekt-, Paletten- und
 //         Hook-IDs)

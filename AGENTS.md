@@ -15,7 +15,7 @@
 - `original-source/`: Dient **NUR** als Referenz und Code-Basis. Dateien in diesem Ordner dürfen **NIEMALS** verändert, verschoben oder gelöscht werden.
 - `hardware/schematics/`: Enthält die eigentlichen Schaltpläne unseres Eigenbaus (folgen).
 - `hardware/fluidnc/`: Enthält die Konfigurationen für die FluidNC-Firmware. **`config.yaml` ist die einzige Pin-Quelle** (`config_dev_esp32.yaml` nur für den Schreibtisch-Test).
-- `docs/`: Enthält die gesamte Projektdokumentation. **Einstieg: `docs/README.md`** mit Links zu `architektur.md`, `hardware.md`, `software.md`, `sicherheit.md`, `entscheidungen.md` und `quellen.md`. `docs/PROJEKT.md` ist nur noch eine Weiterleitung.
+- `docs/`: Enthält die gesamte Projektdokumentation. **Einstieg: `docs/README.md`** mit Links zu `architektur.md`, `hardware.md`, `software.md`, `sicherheit.md`, `entscheidungen.md`, `quellen.md` und `firmware/`. `docs/PROJEKT.md` ist nur noch eine Weiterleitung. **Neue `.md`-Dateien bitte ausschließlich unter `docs/` anlegen — nicht in Unterordnern von `hardware/` oder `src/`.**
 - `src/`: Unser eigener Quellcode.
   - `src/firmware/`: **Arbeitskopie** von `original-source/dune-weaver-firmware` (FluidNC-Fork). Hier werden unsere Firmware-Änderungen umgesetzt; `original-source/` bleibt unverändert.
   - `src/web/`: **Eigene Web-App** (TypeScript/React/Vite) — Mustererzeugung, `.thr`-Export, Upload auf die SD-Karte, Tischsteuerung. Dokumentation: `docs/software.md`.

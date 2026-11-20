@@ -14,6 +14,7 @@ findest du wieder in:
 - [`sicherheit.md`](sicherheit.md) — Sicherheit und Abnahme
 - [`entscheidungen.md`](entscheidungen.md) — Entscheidungsprotokoll und offene Punkte
 - [`quellen.md`](quellen.md) — ehemaliger Teil C
+- [`firmware/`](firmware/) — API, Befehle, Portierungshinweise der Firmware
 
 **Pins:** Die einzige verbindliche Quelle ist
 [`hardware/fluidnc/config.yaml`](../hardware/fluidnc/config.yaml). Die Doku

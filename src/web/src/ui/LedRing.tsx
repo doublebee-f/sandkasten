@@ -1,7 +1,7 @@
 // Ring aus LEDs - live animiert oder als Standbild.
 //
 // Quelle: src/firmware/FluidNC/src/Leds.cpp (Wirkung der Effekte)
-//         src/firmware/COMMANDS.md (Tabelle "Effect | Speed | Intensity")
+//         docs/firmware/COMMANDS.md (Tabelle "Effect | Speed | Intensity")
 // Uebernommen: die Farbtabellen der Paletten und die Bedeutung des zweiten
 // Reglers je Effekt.
 // Angepasst: Die Vorschau rechnet im Browser (siehe `ledPreview.ts`), damit

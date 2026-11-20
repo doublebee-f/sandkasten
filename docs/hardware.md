@@ -4,7 +4,8 @@
 [`hardware/fluidnc/config.yaml`](../hardware/fluidnc/config.yaml). Dort stehen
 Pins, aktive Pegel, I2SO, SPI, LED- und Poti-Eingänge. Dieses Dokument erklärt
 die Bedeutung und die offenen Werte und nennt deshalb **keine Pin-Nummern**.
-Schaltpläne folgen in `hardware/schematics/`; der Abgleich wird unten abgehakt.
+Schaltpläne in `hardware/schematics/` fehlen noch; die Abgleichpunkte unten
+bleiben daher unbehakt, bis die Pläne vorliegen.
 
 ## 1. Festgelegte Komponenten
 

@@ -1,7 +1,8 @@
 # =============================================================================
 # FluidNC-Konfiguration — DIY Kinetischer Sandtisch
 # =============================================================================
-# Stand:     Hardware-Festlegung (siehe docs/entscheidungen.md)
+# Stand:     2026-11-20 · Verantwortlich: Team
+# Festlegung: docs/entscheidungen.md
 # Board:     MKS-DLC32 V2.1 (ESP32-WROOM, 4 MB Flash)
 #            STEP/DIR über I2SO-Schieberegister (74HC595), nicht über direkte GPIOs
 #

@@ -1,7 +1,7 @@
 // LED-Effekt-Vorschau im Browser.
 //
 // Quelle: src/firmware/FluidNC/src/Leds.cpp (Wirkung der Effekte)
-//         src/firmware/COMMANDS.md (Tabelle "Effect | Speed | Intensity")
+//         docs/firmware/COMMANDS.md (Tabelle "Effect | Speed | Intensity")
 //         src/firmware/FluidNC/src/Leds.h (Paletten-Tabellen)
 // Uebernommen: die Paletten-Farbtabellen der Firmware und die Bedeutung der
 // Regler je Effekt (z. B. nutzt `scan` die Intensitaet fuer die Balkenbreite).

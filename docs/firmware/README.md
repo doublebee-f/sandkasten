@@ -1,5 +1,7 @@
 # dune-weaver-firmware
 
+Zurück zum [Dokumentations-Einstieg](../README.md).
+
 Firmware that turns a **single MKS-DLC32 (ESP32) board** into the whole brain of a
 [Dune Weaver](https://github.com/tuanchris/dune-weaver) kinetic sand table — no
 Raspberry Pi, no separate WLED controller. It is a fork of

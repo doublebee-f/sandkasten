@@ -39,8 +39,14 @@ Schreibtisch-Aufbau da; für den Tisch gilt immer `config.yaml`.
 | `sicherheit.md` | Not-Aus, Homing, Abnahmekriterien, Sicherheitsgrundsätze |
 | `entscheidungen.md` | Festgelegtes, offene Punkte, Entscheidungsprotokoll |
 | `quellen.md` | Quellenverzeichnis inkl. Lizenz- und Formularhinweisen |
+| `firmware/` | Firmware-Dokus: API, Befehle, Portierung, Coding Style |
 | `DIAGRAM.md` | Vorhandene Diagramme |
+| `../README.md` | Repo-Einstieg |
 | `../AGENTS.md` | Projektregeln, Ordner-Tabus, Belegpflicht |
+
+Neue `.md`-Dateien bitte hier unter `docs/` anlegen, nicht in Unterordnern von
+`hardware/` oder `src/`. Verschachtelte FluidNC-Upstream-Dokus bleiben Teil der
+Firmware-Arbeitskopie.
 
 ## Pin-Quelle — bitte beachten
 
