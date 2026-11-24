@@ -257,31 +257,33 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
   const canContinue = step === 1 ? (mode === 'edit' || name.trim().length > 0) : picked.length > 0
 
   return (
-    <div className="sheet-backdrop" role="presentation" onClick={onClose}>
+    <div className="page-modal-backdrop page-modal-backdrop--nested" role="presentation" onClick={onClose}>
       <div
-        className="sheet sheet--tall"
+        className="page-modal"
         role="dialog"
         aria-modal="true"
-        aria-label={mode === 'edit' ? 'Playlist bearbeiten' : 'Neue Playlist'}
+        aria-labelledby="playlist-dialog-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="sheet__grip" aria-hidden="true" />
-        <div className="sheet__head">
+        <header className="page-modal__head">
           <div>
-            <h3>{mode === 'edit' ? 'Playlist bearbeiten' : 'Neue Playlist'}</h3>
-            <span className="wizard__count">Schritt {step} von 3</span>
+            <h2 id="playlist-dialog-title">{mode === 'edit' ? 'Playlist bearbeiten' : 'Neue Playlist'}</h2>
+            <p className="page-modal__sub wizard__count">Schritt {step} von 3</p>
           </div>
           <button type="button" className="icon-button" aria-label="Schließen" onClick={onClose}>
             ✕
           </button>
-        </div>
-        <div className="wizard__dots" aria-hidden="true">
-          {[1, 2, 3].map((number) => (
-            <span key={number} className={number <= step ? 'wizard__dot wizard__dot--on' : 'wizard__dot'} />
-          ))}
-        </div>
+        </header>
 
-        {step === 1 && (
+        <div className="page-modal__body">
+          <div className="page-modal__narrow">
+            <div className="wizard__dots" aria-hidden="true">
+              {[1, 2, 3].map((number) => (
+                <span key={number} className={number <= step ? 'wizard__dot wizard__dot--on' : 'wizard__dot'} />
+              ))}
+            </div>
+
+            {step === 1 && (
           <>
             <p className="hint">Zuerst bekommt die Playlist einen Namen. Daraus wird die Datei auf der SD-Karte.</p>
             <label className="field">
@@ -473,34 +475,40 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
           </>
         )}
 
-        {error && <p className="notice notice--error">{error}</p>}
-
-        <div className="wizard__nav">
-          {step > 1 && (
-            <button type="button" className="touch-button" onClick={() => setStep(step - 1)}>
-              Zurück
-            </button>
-          )}
-          {step < 3 ? (
-            <button
-              type="button"
-              className="touch-button touch-button--primary"
-              disabled={!canContinue}
-              onClick={() => setStep(step + 1)}
-            >
-              Weiter
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="touch-button touch-button--primary"
-              disabled={busy || picked.length === 0}
-              onClick={() => void save()}
-            >
-              {busy ? 'Speichert …' : mode === 'edit' ? 'Änderungen speichern' : 'Playlist anlegen'}
-            </button>
-          )}
+            {error && <p className="notice notice--error">{error}</p>}
+          </div>
         </div>
+
+        <footer className="page-modal__footer">
+          <div className="page-modal__narrow">
+            <div className="wizard__nav">
+              {step > 1 && (
+                <button type="button" className="touch-button" onClick={() => setStep(step - 1)}>
+                  Zurück
+                </button>
+              )}
+              {step < 3 ? (
+                <button
+                  type="button"
+                  className="touch-button touch-button--primary"
+                  disabled={!canContinue}
+                  onClick={() => setStep(step + 1)}
+                >
+                  Weiter
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="touch-button touch-button--primary"
+                  disabled={busy || picked.length === 0}
+                  onClick={() => void save()}
+                >
+                  {busy ? 'Speichert …' : mode === 'edit' ? 'Änderungen speichern' : 'Playlist anlegen'}
+                </button>
+              )}
+            </div>
+          </div>
+        </footer>
       </div>
     </div>
   )

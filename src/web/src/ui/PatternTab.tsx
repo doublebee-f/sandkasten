@@ -7,9 +7,10 @@
 // grosses Vorschaufenster, Punktzahl als Chip, Primaeraktion am Panel-Ende.
 // Die Generatoren selbst liegen im portierten Musterstudio.
 // Angepasst (Eigenentwicklung der Bedienung): Statt zwei aufgeklappter
-// Abschnitte gibt es jetzt zwei Kacheln. Die Kachel oeffnet die Verwaltung als
-// Blatt; das Plus zum Anlegen sitzt dort oben in der Kopfzeile, damit die
-// Uebersicht ruhig bleibt. Starten passiert im Player ("Was abspielen").
+// Abschnitte gibt es jetzt zwei Kacheln. Die Kacheln oeffnen grosse
+// Seitendialoge mit fester Kopfzeile und eigener Scrollflaeche; das Plus zum
+// Anlegen sitzt dort oben, damit die Uebersicht ruhig bleibt. Starten passiert
+// im Player ("Was abspielen").
 
 import { useEffect, useMemo, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
@@ -126,22 +127,24 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
 
       {playlistOpen && (
         <div
-          className="sheet-backdrop"
+          className="page-modal-backdrop"
           role="presentation"
           onClick={(event) => {
             if (event.target === event.currentTarget) setPlaylistOpen(false)
           }}
         >
           <div
-            className="sheet sheet--tall"
+            className="page-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Playlists verwalten"
+            aria-labelledby="playlists-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="sheet__grip" aria-hidden="true" />
-            <div className="sheet__head">
-              <h3>Playlists</h3>
+            <header className="page-modal__head">
+              <div>
+                <h2 id="playlists-title">Playlists</h2>
+                <p className="page-modal__sub">Abläufe auf der SD-Karte verwalten und starten.</p>
+              </div>
               <button
                 type="button"
                 className="icon-button"
@@ -150,15 +153,18 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
               >
                 ✕
               </button>
+            </header>
+            <div className="page-modal__body">
+              <PlaylistPanel
+                client={client}
+                refreshKey={libraryVersion}
+                message={playlistMessage}
+                onChanged={onChanged}
+                onCreate={() => setDialog({ mode: 'create' })}
+                onEdit={(filename) => setDialog({ mode: 'edit', filename })}
+                compactHeader
+              />
             </div>
-            <PlaylistPanel
-              client={client}
-              refreshKey={libraryVersion}
-              message={playlistMessage}
-              onChanged={onChanged}
-              onCreate={() => setDialog({ mode: 'create' })}
-              onEdit={(filename) => setDialog({ mode: 'edit', filename })}
-            />
           </div>
         </div>
       )}

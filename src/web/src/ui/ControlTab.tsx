@@ -16,7 +16,6 @@ import { useSmoothProgress } from '../hooks/useSmoothProgress'
 import { LedEditor } from './LedEditor'
 import { effectLabel } from './ledOptions'
 import { SandBed } from './SandBed'
-import { SandPreview } from './SandPreview'
 import { Toggle } from './Toggle'
 import {
   activeSandPreset,
@@ -159,21 +158,6 @@ function formatSandValue(key: NumericSandStyleKey, value: number): string {
   if (key === 'followTau') return `${value.toFixed(2)} s`
   return value.toFixed(2)
 }
-
-/**
- * Kleine Beispielspirale fuer die Stilprobe.
- *
- * Eigenentwicklung (keine Portierung): Ohne laufendes Muster ist das Live-Bett
- * eine ebene Fläche, auf der Formregler wie Rillentiefe oder Wallhöhe nichts zu
- * sehen haben. Die Probe zeigt dieselben Werte an einer festen Spur, damit jede
- * Einstellung sofort sichtbar wird. Die Punkte folgen der Firmware-Konvention
- * (theta nach oben, rho 0..1) und werden von `SandPreview` wie eine echte Datei
- * gezeichnet.
- */
-const STYLE_SAMPLE_POINTS = Array.from({ length: 260 }, (_, index) => {
-  const t = index / 259
-  return { theta: t * Math.PI * 6, rho: 0.04 + t * 0.9 }
-})
 
 export function ControlTab({ client, status, error, lastUpdated, refresh }: ControlTabProps) {
   const { busy, message, run, setMessage } = useTableAction(refresh)
@@ -353,20 +337,6 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
             </div>
 
             <p className="hint">Nur für die Anzeige – der Tisch zeichnet unverändert weiter.</p>
-
-            {/* Stilprobe: Eine feste Spur macht auch Formwerte sichtbar, wenn
-                gerade kein Muster läuft. SandPreview hängt am selben Store wie
-                die Regler und zeichnet bei jeder Änderung neu. */}
-            <div className="sand-style-probe">
-              <div className="sand-style-probe__canvas">
-                <SandPreview points={STYLE_SAMPLE_POINTS} label="Stilprobe der Sand-Optik" />
-              </div>
-              <small>
-                <strong>Stilprobe</strong>
-                <br />
-                Hier siehst du jede Änderung sofort – auch ohne laufendes Muster.
-              </small>
-            </div>
 
             <div className="sand-presets" role="group" aria-label="Sand-Stil-Presets">
               {SAND_PRESETS.map((preset) => (

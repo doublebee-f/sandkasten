@@ -8,8 +8,10 @@ import {
   parsePlaylistContent,
   patternFolder,
   patternLabel,
+  PlaylistDialog,
   toPlaylistFile,
 } from '../PlaylistDialog'
+import { PatternLibrarySheet } from '../PatternLibrarySheet'
 import { PatternTab } from '../PatternTab'
 import { PlaylistPanel } from '../PlaylistPanel'
 
@@ -51,7 +53,7 @@ describe('Muster-Tab', () => {
     const html = renderToString(
       <PatternTab client={client} status={null} onChanged={() => {}} />,
     )
-    // Die Kacheln oeffnen die Verwaltung; das Plus sitzt im jeweiligen Blatt
+    // Die Kacheln oeffnen die Verwaltung; das Plus sitzt im jeweiligen Dialog
     // und ist deshalb im geschlossenen Zustand noch nicht im HTML.
     expect(html.match(/class="hub-tile"/g)).toHaveLength(2)
     expect(html).toContain('>Muster<')
@@ -69,5 +71,28 @@ describe('Muster-Tab', () => {
       />,
     )
     expect(html).toContain('Neue Playlist')
+  })
+
+  it('zeigt die Musterbibliothek als Seitendialog mit fester Kopfzeile', () => {
+    const html = renderToString(
+      <PatternLibrarySheet
+        client={client}
+        onClose={() => {}}
+        onChanged={() => {}}
+        onCreate={() => {}}
+      />,
+    )
+    expect(html).toContain('page-modal-backdrop')
+    expect(html).toContain('page-modal__head')
+    expect(html).not.toContain('sheet-backdrop')
+  })
+
+  it('zeigt den Playlist-Wizard als Seitendialog mit fester Fusszeile', () => {
+    const html = renderToString(
+      <PlaylistDialog client={client} mode="create" onClose={() => {}} onSaved={() => {}} />,
+    )
+    expect(html).toContain('page-modal-backdrop--nested')
+    expect(html).toContain('page-modal__footer')
+    expect(html).not.toContain('sheet-backdrop')
   })
 })

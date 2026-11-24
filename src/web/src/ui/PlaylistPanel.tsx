@@ -29,6 +29,8 @@ interface PlaylistPanelProps {
   onEdit: (filename: string) => void
   /** Meldung von aussen (z. B. aus dem Playlist-Dialog). */
   message?: string | null
+  /** Eigene Ueberschrift ausblenden, wenn sie schon im Seitendialog steht. */
+  compactHeader?: boolean
 }
 
 /** Eine bestehende Playlist als Kachel mit Cover und Aktionen. */
@@ -99,6 +101,7 @@ export function PlaylistPanel({
   onCreate,
   onEdit,
   message: externalMessage,
+  compactHeader = false,
 }: PlaylistPanelProps) {
   const [playlists, setPlaylists] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
@@ -143,8 +146,8 @@ export function PlaylistPanel({
 
   return (
     <div className="playlist-manage">
-      <div className="studio-section-head">
-        <h3>Playlists</h3>
+      <div className={`studio-section-head${compactHeader ? ' studio-section-head--compact' : ''}`}>
+        {!compactHeader && <h3>Playlists</h3>}
         <button
           type="button"
           className="round-add"

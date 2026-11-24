@@ -1,9 +1,9 @@
-// Bibliothek der gespeicherten Muster als Blatt.
+// Bibliothek der gespeicherten Muster als grosser Seitendialog.
 //
 // Eigenentwicklung der Bedienung (keine Portierung): Der Muster-Tab zeigt nur
 // eine kompakte Kachel; die Verwaltung der `.thr`-Dateien passiert in diesem
-// Blatt. Neue Muster entstehen weiterhin im Musterstudio, das von der Kachel
-// aus über den Plus-Knopf geöffnet wird.
+// Dialog mit fester Kopfzeile und scrollbarer Inhaltsflaeche. Neue Muster
+// entstehen weiterhin im Musterstudio, das vom Plus-Knopf geoeffnet wird.
 
 import { useEffect, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
@@ -63,18 +63,22 @@ export function PatternLibrarySheet({ client, onClose, onChanged, onCreate }: Pa
   }
 
   return (
-    <div className="sheet-backdrop" role="presentation" onClick={onClose}>
+    <div className="page-modal-backdrop" role="presentation" onClick={onClose}>
       <div
-        className="sheet sheet--tall"
+        className="page-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Gespeicherte Muster"
+        aria-labelledby="library-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="sheet__grip" aria-hidden="true" />
-        <div className="sheet__head">
-          <h3>Muster</h3>
-          <div className="sheet__head-actions">
+        <header className="page-modal__head">
+          <div>
+            <h2 id="library-title">Musterbibliothek</h2>
+            <p className="page-modal__sub">
+              {loading ? 'Lade Muster …' : `${patterns.length} Muster auf der SD-Karte.`}
+            </p>
+          </div>
+          <div className="page-modal__actions">
             <button
               type="button"
               className="round-add"
@@ -88,36 +92,40 @@ export function PatternLibrarySheet({ client, onClose, onChanged, onCreate }: Pa
               ✕
             </button>
           </div>
+        </header>
+
+        <div className="page-modal__body">
+          <div className="library-list">
+            {!loading && patterns.length === 0 && <p className="hint">Noch keine Muster gespeichert.</p>}
+            {patterns.map((path) => (
+              <div className="library-item" key={path}>
+                <PatternThumb client={client} path={path} size={52} label={`Vorschau ${withoutExtension(path)}`} />
+                <span className="library-item__text">
+                  <strong>{withoutExtension(path)}</strong>
+                  <small>{path}</small>
+                </span>
+                <button
+                  type="button"
+                  className="icon-button icon-button--danger"
+                  aria-label={`Muster ${withoutExtension(path)} löschen`}
+                  title="Löschen"
+                  disabled={busy}
+                  onClick={() => void remove(path)}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
 
-        <p className="hint">{loading ? 'Lade Muster …' : `${patterns.length} Muster auf der SD-Karte.`}</p>
-
-        <div className="library-list">
-          {!loading && patterns.length === 0 && <p className="hint">Noch keine Muster gespeichert.</p>}
-          {patterns.map((path) => (
-            <div className="library-item" key={path}>
-              <PatternThumb client={client} path={path} size={44} label={`Vorschau ${withoutExtension(path)}`} />
-              <span className="library-item__text">
-                <strong>{withoutExtension(path)}</strong>
-                <small>{path}</small>
-              </span>
-              <button
-                type="button"
-                className="icon-button icon-button--danger"
-                aria-label={`Muster ${withoutExtension(path)} löschen`}
-                title="Löschen"
-                disabled={busy}
-                onClick={() => void remove(path)}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-            </div>
-          ))}
-        </div>
-
-        {message && <p className={`notice ${message.startsWith('Löschen:') ? 'notice--error' : 'notice--ok'}`}>{message}</p>}
+        {message && (
+          <footer className="page-modal__footer">
+            <p className={`notice ${message.startsWith('Löschen:') ? 'notice--error' : 'notice--ok'}`}>{message}</p>
+          </footer>
+        )}
       </div>
     </div>
   )

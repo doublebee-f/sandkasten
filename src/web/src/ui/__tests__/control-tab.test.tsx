@@ -79,7 +79,6 @@ describe('ControlTab', () => {
     const html = render()
 
     expect(html).toContain('sand-presets')
-    expect(html).toContain('Stilprobe')
     expect(html).toContain('Kontrastreich')
     expect(html).toContain('Sandfarbe')
     expect(html).toContain('Wall-Profil')

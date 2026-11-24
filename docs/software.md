@@ -176,11 +176,7 @@ Die App hat vier Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
    mit deutlich mehr Rechenzeit je Frame (Standard aus, auf schwachen Geräten
    kann die Animation ruckeln). Alles wirkt nur auf die Anzeige, nicht auf die
    Firmware. Die Werte bleiben im Browser gespeichert und können auf die
-   Werkseinstellung zurückgesetzt werden. Direkt über den Presets liegt eine
-   kleine **Stilprobe**: eine feste Beispielspirale, die bei jeder Einstellung
-   sofort neu gezeichnet wird. So sind
-   auch Formwerte wie Rillentiefe oder Wallhöhe sichtbar, wenn gerade kein Muster
-   läuft und das Live-Bett eine ebene Fläche zeigt. Das Sandbett zeigt die
+   Werkseinstellung zurückgesetzt werden. Das Sandbett zeigt die
    Stahlkugel bevorzugt an der echten θ/ρ-Position des Tisches; der gemeldete
    Fortschritt (von der Firmware in **Datei-Bytes** gerechnet) bestimmt nur,
    wie weit die Furche gepflügt ist. Dafür werden beim Laden der `.thr` die
@@ -210,10 +206,12 @@ das **„i"** oben rechts öffnet die Feineinstellungen mit diesen Hooks und den
 Kugel-Parametern. Alle Werte gehen live über `/sand_led`, also ohne
 Flash-Schreiben und auch mitten im Muster.
 
-2. **Muster**: zwei Kacheln, **Muster** und **Playlist**. Die Kachel **Muster**
-   öffnet die Bibliothek der gespeicherten `.thr`-Dateien (Liste mit
-   Mini-Vorschau, Löschen; **+** öffnet das Musterstudio). Das
-   **Musterstudio** (mit Live-Vorschau des aktuellen Standes) läuft als Blatt
+2. **Muster**: zwei Kacheln, **Muster** und **Playlist**. Beide Kacheln öffnen
+   einen großen Seitendialog mit fester Kopfzeile und eigener Scrollfläche statt
+   eines kleinen Blatts am unteren Rand. Die **Muster**-Kachel zeigt die
+   Bibliothek der gespeicherten `.thr`-Dateien (Raster mit Mini-Vorschau,
+   Löschen; **+** öffnet das Musterstudio). Das
+   **Musterstudio** (mit Live-Vorschau des aktuellen Standes) läuft ebenfalls
    über die ganze Höhe: Formen kombinieren, verbinden, am Tischrand
    beschneiden und als `.thr` exportieren. Layerliste und Form-Editor stehen
     **dauerhaft nebeneinander** (kein Wizard mehr): Ein Klick auf einen Layer
