@@ -5,9 +5,12 @@ import { renderToString } from 'react-dom/server'
 import { TableClient } from '../../api/TableClient'
 import {
   buildPlaylistContent,
+  DEFAULT_PLAYLIST_SETTINGS,
+  minutesToPause,
   parsePlaylistContent,
   patternFolder,
   patternLabel,
+  pauseToMinutes,
   PlaylistDialog,
   toPlaylistFile,
 } from '../PlaylistDialog'
@@ -44,6 +47,19 @@ describe('Playlist-Helfer', () => {
       '/patterns/b.thr',
     ])
   })
+
+  it('rechnet Pausen in Minuten an, schreibt aber Sekunden in die Datei', () => {
+    // Die UI zeigt 1,5 min, die Firmware liest weiterhin `# pause=90`.
+    expect(pauseToMinutes(90)).toBe(1.5)
+    expect(minutesToPause(1.5)).toBe(90)
+    const content = buildPlaylistContent(['a.thr'], {
+      ...DEFAULT_PLAYLIST_SETTINGS,
+      pause: minutesToPause(1.5),
+    })
+    expect(content).toContain('# pause=90')
+    // Die Firmware-Grenze bleibt 0..86400 Sekunden (24 Stunden).
+    expect(minutesToPause(2000)).toBe(86400)
+  })
 })
 
 describe('Muster-Tab', () => {
@@ -71,6 +87,8 @@ describe('Muster-Tab', () => {
       />,
     )
     expect(html).toContain('Neue Playlist')
+    expect(html).toContain('icon-button--add')
+    expect(html).toContain('<svg')
   })
 
   it('zeigt die Musterbibliothek als Seitendialog mit fester Kopfzeile', () => {
@@ -84,6 +102,7 @@ describe('Muster-Tab', () => {
     )
     expect(html).toContain('page-modal-backdrop')
     expect(html).toContain('page-modal__head')
+    expect(html).toContain('icon-button--add')
     expect(html).not.toContain('sheet-backdrop')
   })
 

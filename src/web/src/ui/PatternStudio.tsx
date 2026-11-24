@@ -53,6 +53,7 @@ import type {
 import { StudioPreview } from './StudioPreview'
 import type { LayerTransformPatch } from './StudioPreview'
 import { createPreviewImage } from './previewImage'
+import { PlusIcon } from './PlusIcon'
 import { Toggle } from './Toggle'
 import { useDragReorder } from './useDragReorder'
 
@@ -615,7 +616,7 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
               title="Layer hinzufügen"
               onClick={addLayer}
             >
-              +
+              <PlusIcon />
             </button>
           </div>
 

@@ -103,6 +103,20 @@ function pauseValue(seconds: number): number {
 }
 
 /**
+ * Die Oberfläche zeigt Minuten, die Datei und die Firmware rechnen in
+ * Sekunden. Beim Anzeigen runden wir auf zwei Nachkommastellen (15-Sekunden-
+ * Schritte), damit ältere Playlists mit z. B. 90 s weiterhin 1,5 min zeigen.
+ */
+export function pauseToMinutes(seconds: number): number {
+  return Math.round((seconds / 60) * 100) / 100
+}
+
+/** Minuten aus der Oberfläche in die Sekunden der Playlist-Datei umrechnen. */
+export function minutesToPause(minutes: number): number {
+  return pauseValue(minutes * 60)
+}
+
+/**
  * Playlist-Inhalt bauen: erst die Einstellungen als führende #-Direktiven,
  * dann eine Musterzeile pro Eintrag. Die Firmware ergänzt selbst einen
  * führenden `/`, wir schreiben direkt den vollständigen Pfad.
@@ -305,7 +319,7 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
           <>
             <div className="sheet__head sheet__head--sub">
               <h4>Muster in der Playlist ({picked.length})</h4>
-              <span>Greifen oder Pfeile zum Sortieren</span>
+              <span>Ziehen oder mit den Pfeiltasten am Griff sortieren</span>
             </div>
 
             {picked.length === 0 ? (
@@ -329,8 +343,20 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
                       <button
                         type="button"
                         className="sheet-row__grip"
-                        aria-label={`${label} verschieben`}
+                        aria-label={`${label} verschieben (Pfeiltasten)`}
+                        title="Ziehen oder Pfeiltasten"
                         onPointerDown={(event) => beginDrag(index, event)}
+                        onKeyDown={(event) => {
+                          // Tastatur-Ersatz für die alten Pfeilknöpfe: der
+                          // Griff bleibt bedienbar, ohne die Zeile zu laden.
+                          if (event.key === 'ArrowUp' && index > 0) {
+                            event.preventDefault()
+                            reorder(index, index - 1)
+                          } else if (event.key === 'ArrowDown' && index < picked.length - 1) {
+                            event.preventDefault()
+                            reorder(index, index + 1)
+                          }
+                        }}
                       >
                         ⠿
                       </button>
@@ -344,24 +370,6 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
                           </span>
                         )}
                       </span>
-                      <button
-                        type="button"
-                        className="sheet-row__arrow"
-                        aria-label={`${label} nach oben`}
-                        disabled={index === 0}
-                        onClick={() => reorder(index, index - 1)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        className="sheet-row__arrow"
-                        aria-label={`${label} nach unten`}
-                        disabled={index === picked.length - 1}
-                        onClick={() => reorder(index, index + 1)}
-                      >
-                        ↓
-                      </button>
                       <button
                         type="button"
                         className="icon-button"
@@ -437,17 +445,18 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
               label="Endlos wiederholen (Repeat)"
             />
             <label className="field">
-              <span>Pause zwischen Mustern (Sekunden)</span>
+              <span>Pause zwischen Mustern (Minuten)</span>
               <input
                 type="number"
                 min={0}
-                max={86400}
-                step={1}
-                value={settings.pause}
+                max={1440}
+                step={0.25}
+                value={pauseToMinutes(settings.pause)}
                 onChange={(event) =>
-                  setSettings((current) => ({ ...current, pause: pauseValue(Number(event.target.value)) }))
+                  setSettings((current) => ({ ...current, pause: minutesToPause(Number(event.target.value)) }))
                 }
               />
+              <small>Dezimalwerte sind möglich (0,25 min = 15 s). Gespeichert wird in Sekunden.</small>
             </label>
             <Toggle
               className="studio-check"

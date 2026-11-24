@@ -235,7 +235,11 @@ Flash-Schreiben und auch mitten im Muster.
    Die Kachel **Playlist** öffnet die Playlist-Verwaltung mit Anlegen,
    Bearbeiten und Löschen. Der Dialog führt in drei Schritten durch
    **Name → Muster/Reihenfolge → Einstellungen**: Shuffle, Repeat, Pause
-   zwischen Mustern, Pause ab Musterstart und Clear-Modus. Diese Werte stehen
+   zwischen Mustern, Pause ab Musterstart und Clear-Modus. Die Reihenfolge wird nur noch per Ziehen am Griff geändert;
+   für die Tastatur reagiert der Griff auf die Pfeiltasten. Die Pause wird in
+   **Minuten** eingegeben (Dezimalwerte möglich), in der Datei aber weiterhin
+   als Sekunden `# pause=<s>` geschrieben – das Format bleibt damit kompatibel
+   mit der Firmware. Diese Werte stehen
    als führende `# key=value`-Zeilen in der `.txt`-Datei und gelten nur für
    diesen Lauf (Firmware: `PlaylistParse.cpp`). Dasselbe Muster darf mehrfach
    in der Liste stehen: Jeder Eintrag bekommt im Dialog eine eigene ID und

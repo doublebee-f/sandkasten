@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import { PatternThumb } from './PatternThumb'
+import { PlusIcon } from './PlusIcon'
 import { withoutExtension } from './PlaylistDialog'
 
 interface PatternLibrarySheetProps {
@@ -81,12 +82,12 @@ export function PatternLibrarySheet({ client, onClose, onChanged, onCreate }: Pa
           <div className="page-modal__actions">
             <button
               type="button"
-              className="round-add"
+              className="icon-button icon-button--add"
               aria-label="Neues Muster erstellen"
               title="Neues Muster"
               onClick={onCreate}
             >
-              +
+              <PlusIcon />
             </button>
             <button type="button" className="icon-button" aria-label="Schließen" onClick={onClose}>
               ✕

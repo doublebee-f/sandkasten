@@ -15,6 +15,7 @@
 import { useEffect, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import { PatternThumb } from './PatternThumb'
+import { PlusIcon } from './PlusIcon'
 import { withoutExtension } from './PlaylistDialog'
 import { usePlaylistItems } from './usePlaylistItems'
 
@@ -150,12 +151,12 @@ export function PlaylistPanel({
         {!compactHeader && <h3>Playlists</h3>}
         <button
           type="button"
-          className="round-add"
+          className="icon-button icon-button--add"
           aria-label="Neue Playlist"
           title="Neue Playlist"
           onClick={onCreate}
         >
-          +
+          <PlusIcon />
         </button>
       </div>
 

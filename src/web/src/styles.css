@@ -259,20 +259,23 @@ code {
 
 /* --- Kleine AktionsknÃ¶pfe (nur Symbol) ----------------------------------- */
 
+/* Hinzufuegen-Knopf: zurueckhaltend wie die anderen Symbolknöpfe, erst beim
+   Hervorheben bekommt er die Akzentfarbe. In Bibliothek, Playlist und Studio
+   wird dieselbe Form verwendet. */
 .icon-button--add {
   height: 2rem;
   width: 2rem;
   flex: none;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  color: var(--accent);
-  font-size: 1.1rem;
-  line-height: 1;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--muted);
 }
 
 .icon-button--add:hover:not(:disabled) {
   border-color: var(--accent-line);
   background: var(--accent-soft);
+  color: var(--accent);
 }
 
 /* Aktionen direkt in der Layer-Karte */
@@ -1902,34 +1905,6 @@ code {
   font-size: 0.68rem;
 }
 
-/* Plus in der Akzentfarbe – nur in den Blaettern, nicht in der Uebersicht. */
-.sheet__head-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-}
-
-.round-add {
-  display: flex;
-  height: 2.25rem;
-  width: 2.25rem;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--accent-line);
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 1.2rem;
-  line-height: 1;
-}
-
-.round-add:hover {
-  background: var(--accent);
-  color: #09090b;
-}
-
 @media (max-width: 380px) {
   .hub-tiles {
     grid-template-columns: minmax(0, 1fr);
@@ -2361,31 +2336,6 @@ code {
   color: var(--accent);
   font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
-}
-
-/* Pfeile zum Sortieren (neben dem Greifen, auch ohne Drag bedienbar). */
-.sheet-row__arrow {
-  display: flex;
-  height: 1.9rem;
-  width: 1.9rem;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 0.95rem;
-  line-height: 1;
-}
-
-.sheet-row__arrow:hover:not(:disabled) {
-  border-color: var(--accent-line);
-  color: var(--accent);
-}
-
-.sheet-row__arrow:disabled {
-  opacity: 0.35;
 }
 
 /* Drei-Schritt-Dialog: Name -> Muster -> Einstellungen. */
