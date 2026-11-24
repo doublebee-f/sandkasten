@@ -9,7 +9,12 @@ import { describe, expect, it } from 'vitest'
 import {
   cartesianToPolarPoints,
   cartesianToSvgPath,
+  interpolateThrRange,
+  nearestThrIndex,
   parseThr,
+  parseThrIndexed,
+  pointIndexForProgress,
+  sampleThrIndexed,
   thrToSvgPath,
   THUMB_CENTER,
   THUMB_RADIUS,
@@ -42,6 +47,99 @@ describe('parseThr', () => {
   it('liefert fuer eine leere Datei keine Punkte', () => {
     expect(parseThr('')).toEqual([])
     expect(parseThr('# nur ein Kommentar\n')).toEqual([])
+  })
+})
+
+describe('parseThrIndexed', () => {
+  it('merkt die Byte-Position nach jeder Punktzeile (CRLF, Kommentare, Umlaut)', () => {
+    const lines = ['# Kommentar', '0 0', '1.57080 0.5', '# spätter', '3.14159 1', '']
+    const text = lines.join('\r\n')
+    const index = parseThrIndexed(text)
+    const encoder = new TextEncoder()
+    const bytesThrough = (count: number) => encoder.encode(lines.slice(0, count).join('\r\n') + (count < lines.length ? '\r\n' : '')).length
+
+    expect(index.points).toHaveLength(3)
+    expect(index.offsets[0]).toBe(bytesThrough(2))
+    expect(index.offsets[1]).toBe(bytesThrough(3))
+    expect(index.offsets[2]).toBe(bytesThrough(5))
+    expect(index.totalBytes).toBe(encoder.encode(text).length)
+  })
+
+  it('zaehlt das Zeilenende der letzten Zeile nur, wenn es da ist', () => {
+    const withoutNewline = parseThrIndexed('0 0\n1 0.5')
+    const withNewline = parseThrIndexed('0 0\n1 0.5\n')
+    expect(withoutNewline.totalBytes).toBeLessThan(withNewline.totalBytes)
+    expect(withNewline.totalBytes - withoutNewline.totalBytes).toBe(1)
+  })
+})
+
+describe('pointIndexForProgress', () => {
+  it('rechnet den byte-basierten Fortschritt auf Punktzeilen um', () => {
+    const index = parseThrIndexed(['0 0', '1 0.5', '2 1'].join('\n'))
+    expect(pointIndexForProgress(index, 0)).toBe(0)
+    expect(pointIndexForProgress(index, 1)).toBe(2)
+    const halfway = (index.offsets[0] + index.offsets[1]) / 2
+    expect(pointIndexForProgress(index, halfway / index.totalBytes)).toBeCloseTo(0.5, 5)
+  })
+
+  it('laeuft nicht vor, wenn die erste Zeile sehr lang ist', () => {
+    // Der naive Ansatz `progress * punktzahl` wuerde hier schon beim ersten
+    // Byte-Offset bei Punkt 1 liegen, obwohl die Firmware noch Zeile 1 liest.
+    const index = parseThrIndexed(['0 0', '100000.00000 0.5', '200000.00000 1'].join('\n'))
+    expect(pointIndexForProgress(index, index.offsets[0] / index.totalBytes)).toBe(0)
+  })
+
+  it('behaelt Start- und Endpunkt beim Ausduennen', () => {
+    const index = parseThrIndexed(
+      Array.from({ length: 100 }, (_, number) => `${number} ${number / 100}`).join('\n'),
+    )
+    const sampled = sampleThrIndexed(index, 10)
+    expect(sampled.offsets).toHaveLength(sampled.points.length)
+    expect(sampled.offsets[0]).toBe(index.offsets[0])
+    expect(sampled.offsets[sampled.offsets.length - 1]).toBe(index.offsets[index.offsets.length - 1])
+    expect(sampled.totalBytes).toBe(index.totalBytes)
+  })
+})
+
+describe('interpolateThrRange', () => {
+  it('legt Zwischenpunkte auf den Armbogen statt auf die Sehne', () => {
+    const points = [
+      { theta: 0, rho: 1 },
+      { theta: Math.PI / 2, rho: 1 },
+    ]
+    const curve = interpolateThrRange(points, 0, 1, { maxAngle: Math.PI / 64 })
+    expect(curve.length).toBeGreaterThan(16)
+    // Alle Punkte liegen auf dem Kreis; eine Sehne wuerde in der Mitte
+    // deutlich weiter innen liegen.
+    for (const point of curve) {
+      expect(Math.hypot(point.rho * Math.sin(point.theta), -point.rho * Math.cos(point.theta)))
+        .toBeCloseTo(1, 5)
+    }
+  })
+
+  it('endet exakt bei einem gebrochenen Index', () => {
+    const points = [
+      { theta: 0, rho: 0 },
+      { theta: 1, rho: 1 },
+    ]
+    const curve = interpolateThrRange(points, 0, 0.5)
+    expect(curve[0]).toEqual(points[0])
+    expect(curve[curve.length - 1].theta).toBeCloseTo(0.5, 6)
+    expect(curve[curve.length - 1].rho).toBeCloseTo(0.5, 6)
+  })
+})
+
+describe('nearestThrIndex', () => {
+  it('findet die Position trotz auf 2pi normiertem Statuswinkel', () => {
+    const points = Array.from({ length: 10 }, (_, index) => ({ theta: index * 0.2, rho: 0.5 }))
+    const wrapped = [...points, { theta: 2 * Math.PI + 0.4, rho: 0.5 }]
+    // Beide Punkte liegen bei theta = 0,4; der Hint entscheidet ueber den Umlauf.
+    expect(nearestThrIndex(wrapped, 0.4, 0.5, wrapped.length - 1)).toBe(wrapped.length - 1)
+  })
+
+  it('verwirft eine Position, die nicht zur Datei passt', () => {
+    const points = [{ theta: 0, rho: 0.2 }]
+    expect(nearestThrIndex(points, 0, 1, 0)).toBeNull()
   })
 })
 

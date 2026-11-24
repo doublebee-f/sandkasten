@@ -162,7 +162,7 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
       {studioOpen && (
         <div className="sheet-backdrop" role="presentation" onClick={closeStudio}>
           <div
-            className="sheet sheet--full"
+            className="sheet sheet--full sheet--studio"
             role="dialog"
             aria-modal="true"
             aria-label="Musterstudio"

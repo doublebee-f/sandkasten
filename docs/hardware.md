@@ -22,6 +22,23 @@ bleiben daher unbehakt, bis die Pläne vorliegen.
 Das `board:`-Label in der Config ist in diesem Fork nur Anzeige; Pins werden
 ausschließlich explizit in der Config konfiguriert.
 
+### Stromversorgung / erste Inbetriebnahme
+
+- **USB versorgt das Board nicht.** Für UART, Flash und alle drei Power-LEDs
+  ist extern **12–24 V DC** nötig; ohne diese Spannung erscheint auch kein
+  COM-Port. Quelle: offizielles MKS-DLC32-Handbuch
+  (<https://github.com/makerbase-mks/MKS-DLC32>).
+- Stromeingang ist die runde Buchse **„Power 12/24V Fuse Input“** (DC-007B,
+  2,1 mm, Innenkontakt = Plus). Die mit „12/24 V“ beschrifteten Stifte an den
+  Laser-/CNC-Anschlüssen sind **Ausgänge** (V = durchgeschaltete
+  Eingangsspannung) und dürfen nicht gespeist werden. Der Anschluss
+  „External power switch“ ist ebenfalls **kein** Stromeingang.
+- Nach dem Einschalten müssen **VIN**, **5 V** und **3,3 V** leuchten. Bleibt
+  eine LED aus: sofort trennen und Kurzschluss bzw. Polung prüfen.
+- Am konkreten Board: Die mit **„+12~24V-“** beschrifteten Stifte zwischen
+  Z-Motor und `S-TTL-VIN` sind Ausgänge; die Buchse **„Power 12–24V“** links
+  der USB-Buchse ist der Eingang.
+
 ## 2. Pin- und Pegel-Abgleich
 
 Die Werte stehen nur in `config.yaml`. Hier wird geprüft, ob Doku, Schaltplan
@@ -34,7 +51,7 @@ und Config zusammenpassen:
 - [ ] SD-Card-Detect ist `NO_PIN`.
 - [ ] LED-Datenpin ist ein echtes GPIO (kein I2SO-Pin, kein geteiltes Endschalter-Netz).
 - [ ] Poti-Eingänge (`analog_controls`) sind frei von störenden Pull-Ups und als ADC1 nutzbar.
-- [ ] Not-Aus ist geprüft und funktioniert unabhängig von der Software.
+- [ ] Not-Aus ist geprüft und funktioniert unabhängig von der Software (Übergang: Netzschalter).
 - [ ] Pinout ist mit Datum und Verantwortlichem versioniert.
 
 Geprüft und festgelegt: keine Flash-Pins, nur-Eingangs-Pins entsprechend Board-Datenblatt,
@@ -75,15 +92,17 @@ Umrechnung im Host *(DW-FW-005, DW-FW-012)*. Aktuell sind es Platzhalter.
 
 ### 3.4 Homing & Referenz
 
-- [ ] Homing-Methode: ☐ Sensor/Endschalter ☐ Crash/Anschlag — **offen**
-- [ ] Falls Crash-Homing: `ThetaOffset`: ______ °
+- [x] Homing-Methode: **Crash/Anschlag** (Entscheidung Nr. 3 in `entscheidungen.md`)
+- [x] Mittelanschlag: **stabil** (Prototyp-Check) — vor jeder Fahrt trotzdem Sichtprüfung
+- [ ] Falls Crash-Homing: `ThetaOffset`: ______ ° (Wert wird bei der nächsten Referenzfahrt wirksam)
 - [ ] Homing-Richtung X / Y: ☐ positiv ☐ negativ / ☐ positiv ☐ negativ
-- [ ] Homing-Geschwindigkeit X / Y (Suchlauf/Feinlauf): ______ / ______ mm/min
+- [ ] Homing-Geschwindigkeit: Crash-Home fährt laut `Protocol.cpp` mit **200 mm/min**
 - [ ] Crash-Homing-Weg: X ______ mm · Y ______ mm
 - [ ] Pull-Off (`pulloff_mm`): ______ mm (Referenz 2)
 - [ ] Referenzwinkel θ nach Homing: ______ °
-- [ ] Auto-Home beim Boot (`startup_line0`): ☐ ja ☐ nein — aktuell bewusst auskommentiert
-- [ ] Homing nach Stromausfall: ☐ immer automatisch ☐ nur auf Knopfdruck
+- [ ] Auto-Home beim Boot (`startup_line0`): **nein** — bewusst auskommentiert, erst manuell testen
+- [ ] Homing nach Stromausfall: **nur auf Knopfdruck**
+- [ ] **Vor dem ersten Homing `max_travel_mm` Y von Platzhalter 1.1 auf den echten ρ-Weg setzen** (Crash-Home nutzt `$J=G91 Y-<max_travel_mm> F200`); X (7 mm) ebenfalls prüfen
 
 ### 3.5 Geschwindigkeit & Dynamik
 
@@ -132,7 +151,8 @@ Typ, Anzahl, Farbordnung und Datenpin stehen in `config.yaml`. Elektrisch gilt:
 
 Integrierter Slot, SPI, 8 MHz, FAT32, `card_detect_pin: NO_PIN` (siehe
 `config.yaml`). Die Karte ist **Pflicht**: Muster `/patterns/*.thr`, Playlists
-`/playlists/*.txt`, Clear-Muster und Vorschaubilder liegen dort.
+`/playlists/*.txt`, Clear-Muster, Vorschaubilder und der Web-App-Build (`/web`)
+liegen dort.
 
 - [x] Kartengröße: **16 oder 32 GB, FAT32** (ab 64 GB verweigert Windows FAT32) · Marke: offen
 - [ ] Gehäuse-Zugang zum Slot: ______
@@ -140,11 +160,17 @@ Integrierter Slot, SPI, 8 MHz, FAT32, `card_detect_pin: NO_PIN` (siehe
 ## 7. Potis
 
 Poti 1 = LED-Helligkeit, Poti 2 = Feedrate-Override. Die ADC-Auswertung
-(`analog_controls:`, `AnalogControls`) ist implementiert und auf dem Test-ESP32
-geflasht; in der Produktiv-Config stehen die Eingänge noch auf `NO_PIN`.
+(`analog_controls:`, `AnalogControls`) ist implementiert und inzwischen auch in
+der Produktiv-Config `hardware/fluidnc/config.yaml` aktiv (gpio.32/33). Die
+mV-Grenzen sind Startwerte (0/3100 mV) und müssen nach dem Aufbau kalibriert
+werden. Der Testbereich beobachtet die Wirkung über
+`/sand_status.led.brightness` und `.feed_override` (die Firmware meldet keine
+rohen ADC-Werte).
 
 - Nur 3,3 V an die ADC-Eingänge, **niemals 5 V**; 10-kΩ-Linearpotis, 100 nF gegen GND.
 - [x] Eingänge laut `config.yaml` (ADC1) als durch Code/Board vorgegeben übernehmen.
+- [x] `analog_controls:` in `hardware/fluidnc/config.yaml` und `src/firmware/FluidNC/data/config.yaml` identisch (Stand 2026-11-23).
+- [ ] Pull-Ups/Treiberstufe an gpio.32 (TTL) und gpio.33 (Makro) prüfen.
 - [ ] Nach dem Verdrahten die mV-Grenzen beider Potis kalibrieren.
 - [ ] Potis am V2.1 verdrahten.
 
@@ -153,7 +179,8 @@ geflasht; in der Produktiv-Config stehen die Eingänge noch auf `NO_PIN`.
 - [ ] Versorgung Logik: ______ V / ______ A
 - [ ] Versorgung Motoren: ______ V / ______ A
 - [ ] Gemeinsame Masse: ☐ ja ☐ nein
-- [ ] Not-Aus: ☐ offen — muss den **Motorstrom hardwaremäßig** abschalten, unabhängig von der Firmware
+- [x] Not-Aus (Übergang): **Netzschalter** — trennt die Motorversorgung hardwaremäßig; für den Prototyp-Aufbau akzeptiert (Entscheidung Nr. 6)
+- [ ] Endgültiger Pilztaster an der Motorversorgung: ☐ offen — fernbedienbar, aber unabhängig von der Firmware
 - [ ] Hard-Limits in FluidNC aktivieren: ☐ ja ☐ nein
 - `soft_limits: false`: die Software begrenzt den Weg nicht; mechanische Anschläge und Not-Aus sind Pflicht.
 

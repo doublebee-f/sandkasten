@@ -132,7 +132,7 @@ Liste in [`entscheidungen.md`](entscheidungen.md), Abschnitt „Noch offen".
 | Auto-Erkennung des Tischtyps über `steps_per_mm` | Explizite Werte in `config.yaml` |
 | WebSocket-Steuerung | Zustandsloses HTTP (WebSocket ist im Build deaktiviert) |
 
-> **Wichtig:** Die Firmware ist **headless** — sie liefert keine Web-Oberfläche aus. `GET /` zeigt nur das WLAN-Einrichtungsportal. Die eigentliche Bedienoberfläche gehört zur **eigenen Web-App** (Browser).
+> **Wichtig:** Die Firmware enthält keine Oberfläche im Flash. `GET /` zeigt das WLAN-Einrichtungsportal; die **eigene Web-App** liegt als statischer Build auf der SD unter `/web` und wird unter `/app/` ausgeliefert. Im Heimnetz: `http://sandtisch.local/app/`, im Hotspot: `http://192.168.0.1/app/`.
 
 ### 1.4 Ein Durchlauf in einem Satz
 
@@ -239,6 +239,7 @@ App sendet `$Sand/Run=/patterns/x.thr` → Firmware öffnet die Datei auf der SD
 - **Heimnetz (Standard):** Tabelle verbindet sich mit dem Router; App findet sie per mDNS.
 - **Fallback-Hotspot:** Schlägt der Beitritt fehl (falsches Passwort, 2,4-GHz-Netz weg), öffnet das Board `DuneWeaver-<MAC4>` mit Captive Portal.
 - **Standalone:** `$WiFi/Mode=AP` → Hotspot `192.168.0.1`, App verbindet sich direkt.
+- **App-URL:** In allen Modi `http://<board>/app/`; das WLAN-Portal bleibt unter `/`.
 - **Reconnect:** Firmware versucht es nach ~20 s, dann alle 30 s (später 2 min) — nur in sicheren Momenten (Idle, Alarm oder direkt nach einem Muster).
 - Nach **10 min** ohne Heimnetz erscheint der Setup-Hotspot automatisch.
 
@@ -253,7 +254,7 @@ App sendet `$Sand/Run=/patterns/x.thr` → Firmware öffnet die Datei auf der SD
 
 1. ~~Stack der **eigenen Web-App** (Framework, Build, Hosting)~~ → **entschieden:** TypeScript + React + Vite, browser-only ohne Backend (Abschnitt 3.5).
 2. ~~Polling-Intervall und Backoff-Regeln in der App~~ → **entschieden:** ~1 Hz; bei anhaltendem Heap-Druck 3 s / 8 s Drosselung (Abschnitt 2.4). Für einzelne fehlgeschlagene Requests zusätzlich Retry-Backoff 500 ms → 1 s → 2 s, max. 3 Retries (Protokoll Nr. 13).
-3. ~~Passwort ja/nein~~ → **entschieden:** kein Passwort im lokalen WLAN; die App kann optional einen `X-Sand-Key`-Header senden (Protokoll Nr. 8).
+3. ~~Passwort ja/nein~~ → **entschieden:** kein Passwort im lokalen WLAN; die Web-App sendet keinen `X-Sand-Key`-Header (Protokoll Nr. 8 und 19). Die Firmware-Funktion `$Sand/Password` bleibt als Protokollvertrag erhalten.
 4. Umgang mit mehreren Bedienern („wer steuert gerade?“ ist App-Aufgabe; **offen**).
 
 ---

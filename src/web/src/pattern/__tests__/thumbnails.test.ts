@@ -8,7 +8,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TableClient } from '../../api/TableClient'
 import {
+  getPatternIndex,
   getPatternPoints,
+  loadPatternIndex,
   loadPatternPoints,
   patternFilePath,
   previewImagePath,
@@ -80,5 +82,26 @@ describe('Laden der Live-Datei', () => {
     expect(fetchFile).toHaveBeenCalledWith('/patterns/live-preview-test.thr')
     expect(points).toHaveLength(2)
     expect(points[1]).toEqual({ theta: 1, rho: 0.5 })
+  })
+
+  it('behaelt die Byte-Offsets der Datei im Cache', async () => {
+    const text = '# kopf\n0 0\n1 0.5\n'
+    const client = { fetchFile: vi.fn(async () => text) } as unknown as TableClient
+
+    const index = await loadPatternIndex(client, '/sd/patterns/offsets-test.thr')
+
+    expect(index.offsets).toHaveLength(2)
+    expect(index.offsets[0]).toBe(new TextEncoder().encode('# kopf\n0 0\n').length)
+    expect(index.totalBytes).toBe(new TextEncoder().encode(text).length)
+    expect(getPatternIndex('offsets-test.thr')).toBe(index)
+  })
+
+  it('erzeugt fuer Studio-Punkte einen linearen Offset-Fallback', () => {
+    const points = [
+      { theta: 0, rho: 0 },
+      { theta: 1, rho: 1 },
+    ]
+    setPatternPoints('studio-offset-test.thr', points)
+    expect(getPatternIndex('studio-offset-test.thr')?.offsets).toEqual([1, 2])
   })
 })

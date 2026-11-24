@@ -17,7 +17,7 @@ import { LedEditor } from './LedEditor'
 import { effectLabel } from './ledOptions'
 import { SandBed } from './SandBed'
 import { resetSandStyle, SAND_STYLE_RANGES, setSandStyle } from './sandStyle'
-import type { SandStyle } from './sandStyle'
+import type { NumericSandStyleKey, SandStyle } from './sandStyle'
 
 interface ControlTabProps {
   client: TableClient
@@ -43,7 +43,7 @@ function stateTone(state: string): string {
 }
 
 /** Regler der Sand-Optik (nur Anzeige, keine Firmware-Parameter). */
-const SAND_CONTROLS: Array<{ key: keyof SandStyle; label: string; hint: string }> = [
+const SAND_CONTROLS: Array<{ key: NumericSandStyleKey; label: string; hint: string }> = [
   { key: 'grooveDepth', label: 'Rillentiefe', hint: 'Wie tief die Kugel den Sand eindrückt.' },
   { key: 'grooveStrength', label: 'Rillenstärke', hint: 'Wie schnell eine Stelle ihre Endtiefe erreicht.' },
   { key: 'rimHeight', label: 'Wallhöhe', hint: 'Wie hoch der Sand neben der Furche liegt.' },
@@ -52,7 +52,7 @@ const SAND_CONTROLS: Array<{ key: keyof SandStyle; label: string; hint: string }
   { key: 'contrast', label: 'Relief-Kontrast', hint: 'Stärke der Schattierung im Sand.' },
 ]
 
-function formatSandValue(key: keyof SandStyle, value: number): string {
+function formatSandValue(key: NumericSandStyleKey, value: number): string {
   if (key === 'ballRadius') return `${value.toFixed(2)}×`
   if (key === 'grooveDepth') return `${Math.round(value * 100)} %`
   if (key === 'contrast') return value.toFixed(1)
@@ -63,7 +63,8 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
   const { busy, message, run, setMessage } = useTableAction(refresh)
   const [ledOpen, setLedOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
-  const [sandOpen, setSandOpen] = useState(false)
+  // Die Sand-Optik steht direkt neben der Anzeige und ist standardmaessig offen.
+  const [sandOpen, setSandOpen] = useState(true)
   const [feed, setFeed] = useState(500)
   const pendingFeed = useRef<number | null>(null)
   const feedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -124,87 +125,170 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
     setStatusOpen(false)
   }
 
-  function changeSandValue<K extends keyof SandStyle>(key: K, value: number) {
+  function changeSandValue<K extends keyof SandStyle>(key: K, value: SandStyle[K]) {
     setSandStyle({ [key]: value } as Pick<SandStyle, K>)
   }
 
   return (
     <section className="tab-panel" aria-label="Steuerung">
-      <div className="sandbed-card">
-        {/* Der Verbindungspunkt sitzt jetzt in der Live-Anzeige statt in einer
-            eigenen Kopfzeile. Nur bei Auffälligkeiten steht ein Text dabei. */}
-        <span
-          className={`status-dot status-dot--${online ? stateTone(state) : 'offline'}`}
-          title={state}
-          role="status"
-          aria-label={`Status: ${state}`}
-        >
-          {state !== 'Idle' && state !== 'Run' && <span className="status-dot__label">{state}</span>}
-        </span>
-        <SandBed
-          theta={status?.theta}
-          rho={status?.rho}
-          running={active}
-          held={held}
-          filename={status?.file}
-          client={client}
-          progress={progressPercent / 100}
-        />
-        <div className="metric-stack">
-          <div className="metric">
-            <p>θ</p>
-            <strong>{status ? status.theta.toFixed(2) : '—'}</strong>
+      {/* Anzeige und Regler stehen in einem Raster: so bleibt das Sandbett
+          zusammen mit seinen Parametern sichtbar, ohne ein Modal zu oeffnen. */}
+      <div className="sandbed-layout">
+        <div className="sandbed-card">
+          {/* Der Verbindungspunkt sitzt jetzt in der Live-Anzeige statt in einer
+              eigenen Kopfzeile. Nur bei Auffälligkeiten steht ein Text dabei. */}
+          <span
+            className={`status-dot status-dot--${online ? stateTone(state) : 'offline'}`}
+            title={state}
+            role="status"
+            aria-label={`Status: ${state}`}
+          >
+            {state !== 'Idle' && state !== 'Run' && <span className="status-dot__label">{state}</span>}
+          </span>
+          <SandBed
+            theta={status?.theta}
+            rho={status?.rho}
+            running={active}
+            held={held}
+            filename={status?.file}
+            client={client}
+            progress={progressPercent / 100}
+            debug={sandStyle.showPosition}
+          />
+          <div className="metric-stack">
+            <div className="metric">
+              <p>θ</p>
+              <strong>{status ? status.theta.toFixed(2) : '—'}</strong>
+            </div>
+            <div className="metric">
+              <p>ρ</p>
+              <strong>{status ? status.rho.toFixed(3) : '—'}</strong>
+            </div>
           </div>
-          <div className="metric">
-            <p>ρ</p>
-            <strong>{status ? status.rho.toFixed(3) : '—'}</strong>
+          {/* Status und LED stecken in der Anzeige - so bleibt der Bildschirm
+              frei von Kacheln. */}
+          <div className="sandbed-card__actions">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Status anzeigen"
+              title="Status"
+              onClick={() => setStatusOpen(true)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 11v5M12 7.6v.6" strokeLinecap="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="LED-Steuerung öffnen"
+              title="LED"
+              onClick={() => setLedOpen(true)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path
+                  d="M9 18h6M10 21h4M8.5 14.5a6 6 0 1 1 7 0c-.9.7-1.5 1.5-1.5 2.5h-4c0-1-.6-1.8-1.5-2.5Z"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path d="M12 3v1M4.9 5.9l.7.7M19.1 5.9l-.7.7" strokeLinecap="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={sandOpen ? 'Sand-Optik ausblenden' : 'Sand-Optik einblenden'}
+              aria-expanded={sandOpen}
+              aria-controls="sandbed-controls"
+              title="Sand-Optik"
+              onClick={() => setSandOpen((open) => !open)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M4 7h10M18 7h2M4 17h2M10 17h10" strokeLinecap="round" />
+                <circle cx="16" cy="7" r="2" />
+                <circle cx="8" cy="17" r="2" />
+              </svg>
+            </button>
           </div>
         </div>
-        {/* Status und LED stecken in der Anzeige - so bleibt der Bildschirm
-            frei von Kacheln. */}
-        <div className="sandbed-card__actions">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Status anzeigen"
-            title="Status"
-            onClick={() => setStatusOpen(true)}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 11v5M12 7.6v.6" strokeLinecap="round" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="LED-Steuerung öffnen"
-            title="LED"
-            onClick={() => setLedOpen(true)}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path
-                d="M9 18h6M10 21h4M8.5 14.5a6 6 0 1 1 7 0c-.9.7-1.5 1.5-1.5 2.5h-4c0-1-.6-1.8-1.5-2.5Z"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path d="M12 3v1M4.9 5.9l.7.7M19.1 5.9l-.7.7" strokeLinecap="round" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Sand-Optik einstellen"
-            title="Sand-Optik"
-            onClick={() => setSandOpen(true)}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path d="M4 7h10M18 7h2M4 17h2M10 17h10" strokeLinecap="round" />
-              <circle cx="16" cy="7" r="2" />
-              <circle cx="8" cy="17" r="2" />
-            </svg>
-          </button>
-        </div>
+
+        {/* Inline-Panel statt Modal: die Regler bleiben neben dem Sandbett
+            sichtbar. Der Regler-Knopf in der Anzeige blendet es ein/aus. */}
+        {sandOpen && (
+          <aside className="sandbed-controls" id="sandbed-controls" aria-label="Sand-Optik">
+            <div className="sandbed-controls__head">
+              <h3>Sand-Optik</h3>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Sand-Optik ausblenden"
+                title="Ausblenden"
+                onClick={() => setSandOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <p className="hint">Nur für die Anzeige – der Tisch zeichnet unverändert weiter.</p>
+
+            {SAND_CONTROLS.map(({ key, label, hint }) => {
+              const range = SAND_STYLE_RANGES[key]
+              return (
+                <div className="sand-setting" key={key}>
+                  <div className="sand-setting__row">
+                    <span>
+                      <strong>{label}</strong>
+                      <small>{hint}</small>
+                    </span>
+                    <span className="sand-setting__value">{formatSandValue(key, sandStyle[key])}</span>
+                  </div>
+                  <input
+                    className="range"
+                    type="range"
+                    min={range.min}
+                    max={range.max}
+                    step={range.step}
+                    value={sandStyle[key]}
+                    aria-label={label}
+                    onChange={(event) => changeSandValue(key, Number(event.target.value))}
+                  />
+                </div>
+              )
+            })}
+
+            <button
+              type="button"
+              className={`touch-button ${sandStyle.showPosition ? 'touch-button--primary' : ''}`}
+              aria-pressed={sandStyle.showPosition}
+              onClick={() => changeSandValue('showPosition', !sandStyle.showPosition)}
+            >
+              Position anzeigen: {sandStyle.showPosition ? 'Ein' : 'Aus'}
+            </button>
+            <p className="hint">
+              Zeigt die gemeldete Kugelposition (blau) und die aus der Musterdatei
+              abgeleitete Position (gelb). Weichen beide ab, stimmen Datei und
+              Tisch nicht überein oder der Nullpunkt muss nachgezogen werden.
+            </p>
+            <button
+              type="button"
+              className={`touch-button ${sandStyle.highResolution ? 'touch-button--primary' : ''}`}
+              aria-pressed={sandStyle.highResolution}
+              onClick={() => changeSandValue('highResolution', !sandStyle.highResolution)}
+            >
+              Hohe Auflösung: {sandStyle.highResolution ? 'Ein' : 'Aus'}
+            </button>
+            <p className="hint">
+              Zeichnet das laufende Sandbett mit der Auflösung der statischen
+              Vorschau und dünneren Linien. Braucht deutlich mehr Rechenzeit je
+              Frame – auf schwachen Geräten kann die Animation ruckeln.
+            </p>
+            <button type="button" className="touch-button" onClick={resetSandStyle}>
+              Werkseinstellung
+            </button>
+          </aside>
+        )}
       </div>
 
       {/* Transport-Leiste wie beim Kassettenrecorder: nur Symbole. */}
@@ -398,66 +482,6 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
 
             {message && <p className="notice notice--ok">{message}</p>}
             {error && <p className="notice notice--error">{error}</p>}
-          </div>
-        </div>
-      )}
-
-      {sandOpen && (
-        <div
-          className="sheet-backdrop"
-          role="presentation"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setSandOpen(false)
-          }}
-        >
-          <div
-            className="sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Sand-Optik"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="sheet__grip" aria-hidden="true" />
-            <div className="sheet__head">
-              <h3>Sand-Optik</h3>
-              <button type="button" className="icon-button" aria-label="Schließen" onClick={() => setSandOpen(false)}>
-                ✕
-              </button>
-            </div>
-
-            <p className="hint">Nur für die Anzeige – der Tisch zeichnet unverändert weiter.</p>
-
-            {SAND_CONTROLS.map(({ key, label, hint }) => {
-              const range = SAND_STYLE_RANGES[key]
-              return (
-                <div className="sand-setting" key={key}>
-                  <div className="sand-setting__row">
-                    <span>
-                      <strong>{label}</strong>
-                      <small>{hint}</small>
-                    </span>
-                    <span className="sand-setting__value">{formatSandValue(key, sandStyle[key])}</span>
-                  </div>
-                  <input
-                    className="range"
-                    type="range"
-                    min={range.min}
-                    max={range.max}
-                    step={range.step}
-                    value={sandStyle[key]}
-                    aria-label={label}
-                    onChange={(event) => changeSandValue(key, Number(event.target.value))}
-                  />
-                </div>
-              )
-            })}
-
-            <button type="button" className="touch-button" onClick={resetSandStyle}>
-              Werkseinstellung
-            </button>
-            <button type="button" className="touch-button touch-button--primary" onClick={() => setSandOpen(false)}>
-              Fertig
-            </button>
           </div>
         </div>
       )}

@@ -6,7 +6,8 @@
   Endanschläge gehören in die Hardware.
 - Endschalter in **NC-Logik** verdrahten (Drahtbruch wirkt wie ausgelöst).
 - Verfahrwege mechanisch begrenzen, weil `soft_limits: false` gilt.
-- Homing nach jedem Stromausfall erzwingen; Position ist nach Neustart unbekannt.
+- Position ist nach Neustart unbekannt: vor Bewegungen **manuell referenzieren**;
+  `startup_line0: $Sand/Home` bleibt bis zur Abnahme auskommentiert (Entscheidung Nr. 3).
 - LEDs mit eigener, abgesicherter Versorgung; sie dürfen die Bewegungssteuerung nicht abschalten.
 - 4 MB Flash sind das Minimum (Image ca. 86 % voll) — bei Updates im Auge behalten.
 - mDNS sparsam (≤ 10 Anfragen/s), Status-Polling bei Heap-Druck drosseln.
@@ -17,10 +18,14 @@ Watchdog, OTA während Job, Not-Aus) steht in `architektur.md`, Abschnitt 6.
 
 ## Noch zu klären
 
-Sicherheitskonzept, Not-Aus und Abnahmekriterien stehen als einzige Liste in
-[`entscheidungen.md`](entscheidungen.md), Abschnitt „Noch offen". Festgelegt
-sind das Ein-Controller-Prinzip (siehe `architektur.md`, Abschnitt 7.1) und die
-Achs-Benennung **X = θ / Y = ρ** (Entscheidungsprotokoll Nr. 11).
+Für den Prototyp sind **Crash-Homing** gegen den stabilen Mittelanschlag und
+der **Netzschalter als Not-Aus-Übergangslösung** festgelegt (Nr. 3/6). Offen
+bleiben das endgültige Sicherheitskonzept mit Pilztaster, die Vermessung der
+Verfahrwege und die Abnahmekriterien — siehe
+[`entscheidungen.md`](entscheidungen.md), Abschnitt „Noch offen". Der konkrete
+Testablauf inklusive Abbruchkriterien steht in [`testablauf.md`](testablauf.md).
+Festgelegt sind außerdem das Ein-Controller-Prinzip (siehe `architektur.md`,
+Abschnitt 7.1) und die Achs-Benennung **X = θ / Y = ρ** (Nr. 11).
 
 ## Verweise
 

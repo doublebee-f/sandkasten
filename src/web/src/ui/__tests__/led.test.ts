@@ -193,6 +193,7 @@ describe('LED-Editor-Oberflaeche', () => {
     expect(html).toContain('Feineinstellungen öffnen')
     expect(html).toContain('led-library__list')
     expect(html).toContain('led-effect__preview')
+    expect(html).toContain('>Regler<')
     expect(html).toContain('Regenbogen')
     expect(html.indexOf('led-effect--on')).toBeLessThan(html.indexOf('>Aus<'))
     // Keine Textinfos in der Vorschau, keine Toast-Meldungen, kein offenes

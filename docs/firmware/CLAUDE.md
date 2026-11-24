@@ -10,8 +10,10 @@ features (ThetaRho kinematics, `.thr` playback, playlists, LEDs, scheduler/quiet
 hours, JSON API) are ported into firmware. Work happens on branch **`thr-kinematics`**
 (base v3.9.5). Roadmap/porting notes: `PORTING.md`.
 
-The table is **headless**: it exposes an HTTP API and holds no web UI. Clients (a
-future iOS/Android/web app, scripts) drive it over HTTP.
+The table holds **no web UI in flash**: it exposes an HTTP API plus the WiFi
+portal. The built web app lives on the SD card under `/web` and is served at
+`/app/` (home WiFi: `sandtisch.local/app/`, hotspot: `192.168.0.1/app/`). Clients
+(browser app, scripts) drive it over HTTP.
 
 ## Hardware (active test board)
 

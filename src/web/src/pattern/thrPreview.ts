@@ -17,6 +17,20 @@
 // zwischen zwei aufeinanderfolgenden Punkten, weil der Arm sich um diese
 // Differenz dreht. Deshalb wird zwischen zwei Punkten interpoliert, statt
 // eine gerade Linie in Cartesian zu ziehen.
+//
+// Erweitert (Eigenentwicklung):
+//   - `parseThrIndexed()` merkt sich die Byte-Position jeder Punktzeile. Die
+//     Firmware meldet `/sand_status.progress` naemlich als byte-basierten
+//     Dateifortschritt, nicht als Punktindex.
+//     Quelle: original-source/dune-weaver-firmware/FluidNC/src/SandStatus.cpp
+//             (`executed_percent()`: position / size der SD-Datei)
+//   - `interpolateThrRange()` ist die gemeinsame Polarkurve fuer Mini-Vorschau
+//     UND Live-Sandbett. Der Abstand zwischen zwei `.thr`-Punkten wird dabei in
+//     kleine Winkelschritte zerlegt, sonst entstehen im Livebett Sehnen statt
+//     der echten Armboegen.
+//   - `nearestThrIndex()` sucht die zur gemeldeten Kugelposition passende
+//     Stelle in der Datei. So kann das Livebett die echten theta/rho-Werte des
+//     Tisches nutzen statt nur dem geglaetteten Fortschritt zu vertrauen.
 
 import type { Vertex } from './geometry'
 
@@ -25,6 +39,28 @@ export interface ThrPolarPoint {
   theta: number
   /** Radius normiert (0..1). */
   rho: number
+}
+
+/**
+ * Punktliste samt Position in der Originaldatei.
+ *
+ * `offsets[i]` ist die Byte-Position **nach** der Zeile von `points[i]`.
+ * Die Firmware rechnet den Fortschritt ueber gelesene Bytes, nicht ueber
+ * Zeilen - bei langen Theta-Werten oder Preamble-Zeilen sonst waere der
+ * angezeigte Punkt nicht der, den der Tisch gerade faehrt.
+ */
+export interface ThrIndexedPoints {
+  points: ThrPolarPoint[]
+  offsets: number[]
+  totalBytes: number
+}
+
+/** TextEncoder once; in alten Laufzeitumgebungen reicht die Zeichenzahl. */
+const textEncoder = typeof TextEncoder === 'undefined' ? null : new TextEncoder()
+
+/** Byte-Laenge eines Textstuecks (SD-Karte zaehlt Bytes, nicht Zeichen). */
+function byteLength(value: string): number {
+  return textEncoder ? textEncoder.encode(value).length : value.length
 }
 
 /** Radius der Sandflaeche im 100x100-viewBox. */
@@ -48,6 +84,65 @@ export function sampleThrPoints(points: ThrPolarPoint[], maxPoints = 20000): Thr
   }
   sampled.push(points[points.length - 1])
   return sampled
+}
+
+/**
+ * Punktliste und Byte-Offsets gemeinsam ausduennen.
+ *
+ * Wichtig: Die Offsets bleiben die Positionen in der **Originaldatei**. Der
+ * Firmware-Fortschritt bezieht sich naemlich auf die SD-Datei, nicht auf unsere
+ * ausgeduennten Array-Indizes. Start- und Endpunkt bleiben erhalten.
+ */
+export function sampleThrIndexed(index: ThrIndexedPoints, maxPoints = 20000): ThrIndexedPoints {
+  const { points, offsets, totalBytes } = index
+  if (points.length <= maxPoints) return index
+
+  const stride = points.length / maxPoints
+  const sampledPoints: ThrPolarPoint[] = []
+  const sampledOffsets: number[] = []
+  for (let slot = 0; slot < maxPoints; slot++) {
+    const sourceIndex = Math.floor(slot * stride)
+    sampledPoints.push(points[sourceIndex])
+    sampledOffsets.push(offsets[sourceIndex])
+  }
+  const last = points.length - 1
+  sampledPoints.push(points[last])
+  sampledOffsets.push(offsets[last])
+  return { points: sampledPoints, offsets: sampledOffsets, totalBytes }
+}
+
+/**
+ * Byte-Fortschritt der Firmware in einen (gebrochenen) Punktindex umrechnen.
+ *
+ * Die Firmware meldet `progress` als 0..1 der **Datei-Bytes**. Wir suchen die
+ * erste Punktzeile, deren Byte-Offset dahinter liegt, und interpolieren den
+ * Rest zur naechsten Zeile. So bleibt die angezeigte Kugel auch bei
+ * unterschiedlich langen Theta-Zahlen mit dem Tisch synchron.
+ */
+export function pointIndexForProgress(index: ThrIndexedPoints, progress: number): number {
+  const { points, offsets, totalBytes } = index
+  if (points.length === 0) return 0
+  if (points.length === 1 || totalBytes <= 0) return points.length - 1
+
+  const target = Math.max(0, Math.min(1, progress)) * totalBytes
+  if (target <= offsets[0]) return 0
+  if (target >= offsets[offsets.length - 1]) return points.length - 1
+
+  // Binary search: erste Zeile, deren Ende hinter dem Ziel liegt.
+  let low = 0
+  let high = offsets.length - 1
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (offsets[middle] < target) low = middle + 1
+    else high = middle
+  }
+  if (low === 0) return 0
+
+  const before = offsets[low - 1]
+  const after = offsets[low]
+  const span = after - before
+  const fraction = span > 0 ? (target - before) / span : 0
+  return low - 1 + Math.max(0, Math.min(1, fraction))
 }
 
 /**
@@ -95,18 +190,163 @@ export function cartesianToPolarPoints(vertices: Vertex[], maxRadius: number): T
  * der ThetaRho-Uebersetzer ignorieren alles ausser `theta rho`-Paaren.
  */
 export function parseThr(text: string): ThrPolarPoint[] {
+  return parseThrIndexed(text).points
+}
+
+/**
+ * `.thr`-Text mit Byte-Offsets lesen.
+ *
+ * Gegenueber `parseThr()` merken wir pro Punkt, wie viele Bytes die Firmware
+ * bis zum Ende dieser Zeile gelesen hat. Kommentare und leere Zeilen zaehlen
+ * natuerlich mit - sie stehen ja auch in der Datei und verschieben den
+ * Fortschritt.
+ */
+export function parseThrIndexed(text: string): ThrIndexedPoints {
   const points: ThrPolarPoint[] = []
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.split('#')[0].trim()
-    if (!line) continue
-    const parts = line.split(/[\s,]+/)
+  const offsets: number[] = []
+  const lines = text.split('\n')
+  let byteOffset = 0
+
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const raw = lines[lineIndex]
+    const last = lineIndex === lines.length - 1
+    const hasCr = raw.endsWith('\r')
+    const line = hasCr ? raw.slice(0, -1) : raw
+    // Zeilenende (LF/CRLF) gehoert zur gelesenen Datei dazu.
+    byteOffset += byteLength(line) + (hasCr ? 2 : last ? 0 : 1)
+
+    const content = line.split('#')[0].trim()
+    if (!content) continue
+    const parts = content.split(/[\s,]+/)
     if (parts.length < 2) continue
     const theta = Number(parts[0])
     const rho = Number(parts[1])
     if (!Number.isFinite(theta) || !Number.isFinite(rho)) continue
+
     points.push({ theta, rho })
+    offsets.push(byteOffset)
   }
-  return points
+
+  return { points, offsets, totalBytes: byteOffset }
+}
+
+/** Punkt an einer gebrochenen Indexposition (0..last) interpolieren. */
+export function thrPointAt(points: ThrPolarPoint[], value: number): ThrPolarPoint {
+  const last = points.length - 1
+  if (last < 0) return { theta: 0, rho: 0 }
+  if (last === 0) return points[0]
+  const clamped = Math.max(0, Math.min(last, value))
+  const index = Math.min(last - 1, Math.floor(clamped))
+  const fraction = clamped - index
+  const a = points[index]
+  const b = points[index + 1]
+  return {
+    theta: a.theta + (b.theta - a.theta) * fraction,
+    rho: a.rho + (b.rho - a.rho) * fraction,
+  }
+}
+
+/**
+ * Polarkurve zwischen zwei (auch gebrochenen) Indizes in kleine Winkelschritte
+ * zerlegen.
+ *
+ * Der Arm dreht sich zwischen zwei `.thr`-Punkten weiter, waehrend der Radius
+ * wandert. Eine gerade Linie in Cartesian schneidet diese Boegen ab - gerade
+ * in der Naehe der Mitte sieht das Live-Sandbett dadurch falsch aus. Der
+ * Grenzwinkel π/64 stammt aus dem Sandify-Importer und hat sich dort bewaehrt.
+ *
+ * Quelle: original-source/sandify/src/features/import/ThetaRhoImporter.js
+ *         (`convertToXY()`, max_angle = π/64)
+ */
+export function interpolateThrRange(
+  points: ThrPolarPoint[],
+  from: number,
+  to: number,
+  options: { maxAngle?: number; maxSteps?: number } = {},
+): ThrPolarPoint[] {
+  if (points.length === 0) return []
+  const maxAngle = options.maxAngle ?? Math.PI / 64
+  const maxSteps = options.maxSteps ?? 512
+  const last = points.length - 1
+  const start = Math.max(0, Math.min(last, from))
+  const end = Math.max(start, Math.min(last, to))
+
+  const result: ThrPolarPoint[] = [thrPointAt(points, start)]
+  if (end <= start) return result
+
+  /** Ein Segment in Winkelschritte zerlegen und anhaengen. */
+  const appendSegment = (a: ThrPolarPoint, b: ThrPolarPoint) => {
+    const deltaTheta = b.theta - a.theta
+    const steps = Math.max(1, Math.min(maxSteps, Math.ceil(Math.abs(deltaTheta) / maxAngle)))
+    for (let step = 1; step <= steps; step++) {
+      const t = step / steps
+      result.push({
+        theta: a.theta + deltaTheta * t,
+        rho: a.rho + (b.rho - a.rho) * t,
+      })
+    }
+  }
+
+  let previous = result[0]
+  for (let index = Math.floor(start) + 1; index <= Math.floor(end); index++) {
+    const current = points[index]
+    appendSegment(previous, current)
+    previous = current
+  }
+  if (end > Math.floor(end)) {
+    appendSegment(previous, thrPointAt(points, end))
+  }
+  return result
+}
+
+/**
+ * Index in der Punktliste, der am dichtesten an der gemeldeten Kugelposition
+ * liegt. Die Suche bleibt um einen Fortschritts-Hint herum, damit aehnliche
+ * Positionen in verschiedenen Umlaeufen nicht verwechselt werden.
+ *
+ * `theta` aus `/sand_status` liegt in [0, 2pi), die Datei dagegen zaehlt
+ * kumuliert. Verglichen wird deshalb ueber `sin/cos`, also modulo 2pi.
+ */
+export function nearestThrIndex(
+  points: ThrPolarPoint[],
+  theta: number,
+  rho: number,
+  hint: number,
+  window = 1000,
+): number | null {
+  if (points.length === 0) return null
+  const last = points.length - 1
+  const center = Math.max(0, Math.min(last, Math.round(hint)))
+  const from = Math.max(0, center - window)
+  const to = Math.min(last, center + window)
+
+  const ballX = Math.sin(theta) * rho
+  const ballY = -Math.cos(theta) * rho
+  let bestIndex: number | null = null
+  let bestDistance = Number.POSITIVE_INFINITY
+  let bestHintDistance = Number.POSITIVE_INFINITY
+
+  for (let index = from; index <= to; index++) {
+    const point = points[index]
+    const x = Math.sin(point.theta) * point.rho
+    const y = -Math.cos(point.theta) * point.rho
+    const distance = Math.hypot(x - ballX, y - ballY)
+    const hintDistance = Math.abs(index - center)
+    // Bei dichten Mustern liegt dieselbe Stelle oft in mehreren Umläufen.
+    // Dann gewinnt der Punkt, der am dichtesten am Fortschritt liegt.
+    if (
+      distance < bestDistance - 1e-6 ||
+      (Math.abs(distance - bestDistance) <= 1e-6 && hintDistance < bestHintDistance)
+    ) {
+      bestDistance = distance
+      bestHintDistance = hintDistance
+      bestIndex = index
+    }
+  }
+
+  // Ein zu grosser Abstand bedeutet: Status und Datei passen nicht zusammen
+  // (z. B. Clear-Lauf oder falsche Datei). Dann lieber dem Fortschritt trauen.
+  return bestDistance <= 0.08 ? bestIndex : null
 }
 
 /** Polarwinkel auf [0, 2pi) normieren. */
@@ -152,41 +392,20 @@ export function thrToSvgPath(
     parts.push(`${px.toFixed(1)} ${py.toFixed(1)}`)
   }
 
-  // Zwischen den Punkten interpolieren: der Arm dreht sich um die
-  // Winkeldifferenz, der Radius wandert linear.
-  const steps = new Array(Math.max(0, source.length - 1)).fill(1)
-  let used = source.length
-  let improved = true
-  while (used < budget && improved) {
-    improved = false
-    let best = -1
-    let bestDelta = 0
-    for (let index = 0; index < steps.length; index++) {
-      if (steps[index] >= 3) continue
-      const delta = Math.abs(source[index + 1].theta - source[index].theta)
-      if (delta > bestDelta) {
-        bestDelta = delta
-        best = index
-      }
+  // Dieselbe Polarkurve wie im Live-Sandbett: erst in Winkelschritte zerlegen,
+  // dann auf das Punktbudget der Mini-Vorschau ausduennen. So koennen Vorschau
+  // und Livebild nicht mehr unterschiedliche Formen zeigen.
+  let curve = interpolateThrRange(source, 0, source.length - 1, { maxAngle: Math.PI / 64 })
+  if (curve.length > budget) {
+    const stride = curve.length / budget
+    const reduced: ThrPolarPoint[] = []
+    for (let slot = 0; slot < budget; slot++) {
+      reduced.push(curve[Math.floor(slot * stride)])
     }
-    if (best >= 0 && bestDelta > 0.05) {
-      steps[best] += 1
-      used += 1
-      improved = true
-    }
+    reduced.push(curve[curve.length - 1])
+    curve = reduced
   }
-
-  push(source[0].theta, source[0].rho)
-  for (let index = 1; index < source.length; index++) {
-    const previous = source[index - 1]
-    const current = source[index]
-    const delta = current.theta - previous.theta
-    const count = steps[index - 1] ?? 1
-    for (let step = 1; step <= count; step++) {
-      const t = step / count
-      push(previous.theta + delta * t, previous.rho + (current.rho - previous.rho) * t)
-    }
-  }
+  for (const point of curve) push(point.theta, point.rho)
 
   return `M${parts.join(' L')}`
 }

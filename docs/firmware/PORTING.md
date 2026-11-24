@@ -27,12 +27,13 @@ Already in firmware (branch `thr-kinematics`):
   excluding source files from the build is the only way to reclaim that
   flash — and the Module system is explicitly designed for it (see
   `FluidNC/src/Module.h`).
-- The dune-weaver **React SPA build is ~3.6 MB** → can't live in 192 KB
+- The dune-weaver **React SPA build is ~3.6 MB** → can't live in 128 KB
   littlefs. A purpose-built ~7.5 KB SPA was prototyped to be flash-hosted
-  like FluidNC's stock WebUI, but the design ultimately went **headless**:
-  the board serves **no web UI**, only the HTTP/JSON API, and clients
-  (app/scripts) own the UI. (WebUI WebSockets raced motion and were
-  disabled.) The prototype SPA has been removed from the repo.
+  like FluidNC's stock WebUI, but that prototype was removed. Our own
+  **~560 KB React/Vite build now lives on the SD under `/web`** and is served
+  inline at `/app/` (small patch in `handle_not_found()`); there is still
+  **no UI in flash**, only the HTTP/JSON API plus the WiFi portal. (WebUI
+  WebSockets raced motion and were disabled.)
 - **Thumbnails (~38 MB) and patterns (~542 MB) live on SD**, fetched as
   `/sd/...` over HTTP — FluidNC's catch-all (`handle_not_found` →
   `myStreamFile`) already resolves the `sd` mount (`FluidPath.cpp:15`),

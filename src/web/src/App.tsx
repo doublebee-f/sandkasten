@@ -21,6 +21,7 @@ import { ControlTab } from './ui/ControlTab'
 import { PatternTab } from './ui/PatternTab'
 import { PlayerBar } from './ui/PlayerBar'
 import { SettingsTab } from './ui/SettingsTab'
+import { StartIntro } from './ui/StartIntro'
 
 export function App() {
   const [settings, setSettings] = useState<ConnectionSettings>(() => loadSettings())
@@ -32,17 +33,15 @@ export function App() {
 
   const baseUrl = baseUrlFor(settings)
 
-  // Neuer Client nur bei echter Aenderung des Ziels/Passworts - sonst wuerde
-  // das Status-Polling bei jedem Render neu starten.
-  const client = useMemo(
-    () => new TableClient(baseUrl, { apiKey: settings.apiKey.trim() || undefined }),
-    [baseUrl, settings.apiKey],
-  )
+  // Neuer Client nur bei echter Aenderung des Ziels - sonst wuerde das
+  // Status-Polling bei jedem Render neu starten.
+  const client = useMemo(() => new TableClient(baseUrl), [baseUrl])
 
   const { status, error, lastUpdated, refresh } = useStatus(client)
 
   return (
     <>
+      <StartIntro />
       <div className="app-shell">
         <main className="app-content">
           <div className={activeTab === 'patterns' ? undefined : 'is-hidden'}>

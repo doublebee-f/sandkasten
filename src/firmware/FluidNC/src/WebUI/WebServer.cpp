@@ -590,6 +590,37 @@ namespace WebUI {
 
     // Handle filenames and other things that are not explicitly registered
     void Web_Server::handle_not_found() {
+        std::string path(_webserver->urlDecode(_webserver->uri()).c_str());
+
+        // Eigenentwicklung (22.11.2026): Die Web-App liegt auf der SD-Karte
+        // unter `/web` und wird unter `/app/` ausgeliefert. `/` bleibt das
+        // WLAN-Portal (wichtig fuer die Captive Detection im Fallback-AP).
+        // `myStreamFile(..., false)` liefert inline mit MIME-Typ aus; der
+        // generische Pfad weiter unten wuerde die Dateien als Download
+        // markieren. Relative Asset-Pfade in index.html machen das Prefix
+        // entbehrlich. Original:
+        // original-source/dune-weaver-firmware/FluidNC/src/WebUI/WebServer.cpp
+        if (path == "/app") {
+            _webserver->sendHeader(LOCATION_HEADER, "/app/");
+            _webserver->send(302);
+            return;
+        }
+        if (path.rfind("/app/", 0) == 0) {
+            std::string relative = path.substr(5);
+            if (relative.empty()) {
+                relative = "index.html";
+            }
+            // Keine Pfad-Traversal aus dem Web-Verzeichnis heraus erlauben.
+            if (relative.find("..") == std::string::npos) {
+                std::string sdPath = "/sd/web/" + relative;
+                if (myStreamFile(sdPath.c_str(), false)) {
+                    return;
+                }
+            }
+            send404Page();
+            return;
+        }
+
         if (is_authenticated() == AuthenticationLevel::LEVEL_GUEST) {
             _webserver->sendHeader(LOCATION_HEADER, "/");
             _webserver->send(302);
@@ -597,8 +628,6 @@ namespace WebUI {
             //_webserver->client().stop();
             return;
         }
-
-        std::string path(_webserver->urlDecode(_webserver->uri()).c_str());
 
         if (path.rfind("/api/", 0) == 0) {
             _webserver->send(404);

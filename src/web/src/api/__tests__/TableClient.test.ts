@@ -63,6 +63,51 @@ describe('TableClient.status', () => {
   })
 })
 
+describe('TableClient Diagnose-Routen', () => {
+  it('holt Boot-Log als Rohtext', async () => {
+    const calls: string[] = []
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      calls.push(String(input))
+      return new Response('startup: ok\n', { status: 200 })
+    }) as typeof fetch
+
+    const text = await new TableClient('').bootlog()
+
+    expect(calls).toEqual(['/sand_bootlog'])
+    expect(text).toContain('startup: ok')
+  })
+
+  it('parst Zeit- und Crash-Report als JSON', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/sand_time') {
+        return new Response('{"epoch":42,"synced":true,"local":"x","tz":"UTC"}', { status: 200 })
+      }
+      return new Response('{"present":false}', { status: 200 })
+    }) as typeof fetch
+
+    const client = new TableClient('')
+    expect((await client.time()).epoch).toBe(42)
+    expect((await client.coredump()).present).toBe(false)
+  })
+
+  it('reicht ein Abbruchsignal an Diagnose-Anfragen weiter', async () => {
+    let received: AbortSignal | undefined
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      received = init?.signal as AbortSignal | undefined
+      return new Response('ok', { status: 200 })
+    }) as typeof fetch
+
+    const controller = new AbortController()
+    // Der Client kombiniert das uebergebene Signal mit seinem Timeout, deshalb
+    // ist das Signal an fetch nicht identisch, muss aber beim Abbruch folgen.
+    const pending = new TableClient('').log(controller.signal)
+    expect(received?.aborted).toBe(false)
+    controller.abort()
+    expect(received?.aborted).toBe(true)
+    await expect(pending).resolves.toBe('ok')
+  })
+})
+
 describe('TableClient fuer Vorschaubilder', () => {
   it('holt ein Bild als Blob ueber /sd/<pfad>', async () => {
     const calls: string[] = []

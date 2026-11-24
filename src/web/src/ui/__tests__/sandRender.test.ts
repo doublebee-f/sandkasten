@@ -9,8 +9,13 @@ import { describe, expect, it } from 'vitest'
 import { sampleThrPoints } from '../../pattern/thrPreview'
 import {
   createSandField,
+  drawPositionDebug,
+  fieldResolution,
+  livePlowRadius,
   plowFraction,
   plowSegment,
+  previewFieldResolution,
+  previewPlowRadius,
   renderSandField,
   resetSandField,
   sandPoint,
@@ -105,6 +110,19 @@ describe('Sand-Hoehenfeld', () => {
     expect(field.height[28 * 64 + 32]).toBeGreaterThan(0.5)
   })
 
+  it('wirft den Wall seitlich zur Bewegung auf, nicht davor', () => {
+    const field = createSandField(64)
+    // Kugel laeuft von links nach rechts auf y = 0,5.
+    plowSegment(field, 0.4, 0.5, 0.6, 0.5, 0.03)
+
+    // Seitlich der Spur liegt Sand ueber der Ebene ...
+    expect(field.height[35 * 64 + 32]).toBeGreaterThan(0.5)
+    expect(field.height[28 * 64 + 32]).toBeGreaterThan(0.5)
+    // ... vor dem Streckenende und hinter dem Streckenanfang bleibt es eben.
+    expect(field.height[32 * 64 + 50]).toBe(0.5)
+    expect(field.height[32 * 64 + 14]).toBe(0.5)
+  })
+
   it('saettigt den Wall nicht, wenn die Kugel lange auf einer Stelle bleibt', () => {
     const field = createSandField(48)
     const center = 24.5 / 48
@@ -163,5 +181,95 @@ describe('Sand-Hoehenfeld', () => {
     expect(pixels[3]).toBe(255)
     // Die Furche ist dunkler als eine unberuehrte Ecke.
     expect(pixels[(10 * 20 + 10) * 4]).toBeLessThan(pixels[0])
+  })
+
+  it('nutzt die warme Sandpalette aus sand.html statt Neutralgrau', () => {
+    const pixels = renderSandField(createSandField(20))
+    // Unberuehrte Ebene: rot > gruen > blau und deutlich sandfarben.
+    expect(pixels[0]).toBeGreaterThan(pixels[1])
+    expect(pixels[1]).toBeGreaterThan(pixels[2])
+    expect(pixels[0]).toBeGreaterThan(150)
+    expect(pixels[2]).toBeLessThan(180)
+  })
+})
+
+describe('drawPositionDebug', () => {
+  /** Minimaler Canvas-Ersatz: zeichnet nur, was fuer den Test zaehlt. */
+  function fakeContext() {
+    const calls: string[] = []
+    const ctx = {
+      save: () => calls.push('save'),
+      restore: () => calls.push('restore'),
+      beginPath: () => undefined,
+      arc: () => undefined,
+      moveTo: () => undefined,
+      lineTo: () => undefined,
+      stroke: () => calls.push('stroke'),
+      fillRect: () => calls.push('fillRect'),
+      fillText: (text: string) => calls.push(`text:${text}`),
+      measureText: (text: string) => ({ width: text.length * 8 }),
+      setLineDash: () => undefined,
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 0,
+    }
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, calls }
+  }
+
+  it('beschriftet gemeldete und abgeleitete Position', () => {
+    const { ctx, calls } = fakeContext()
+    drawPositionDebug(ctx, 200, { x: 0.4, y: 0.5 }, { x: 0.5, y: 0.5 })
+    expect(calls).toContain('text:Status θ/ρ')
+    expect(calls).toContain('text:Datei')
+    expect(calls.filter((call) => call === 'stroke').length).toBeGreaterThan(2)
+  })
+
+  it('zeichnet nichts ohne Positionen', () => {
+    const { ctx, calls } = fakeContext()
+    drawPositionDebug(ctx, 200, null, null)
+    expect(calls).toEqual([])
+  })
+})
+
+describe('Supersampling der statischen Vorschau', () => {
+  it('rechnet das Hoehenfeld mit doppelter Zielkante', () => {
+    expect(previewFieldResolution(512)).toBe(1024)
+    expect(previewFieldResolution(40)).toBe(80)
+    expect(previewFieldResolution(100000)).toBe(1024) // Speicher-Deckel
+  })
+
+  it('macht die Linien deutlich duenner als die alten Mindestradien', () => {
+    resetSandStyle()
+    const radius = previewPlowRadius(1024)
+    expect(radius).toBeCloseTo(0.006)
+    expect(radius).toBeLessThan(0.028)
+    // Mindestens 1,6 Zellen, damit die Stempel keine Luecken hinterlassen.
+    expect(radius * 1024).toBeGreaterThanOrEqual(1.6)
+  })
+
+  it('bietet dem Live-Bett dieselbe Aufloesung nur auf Wunsch an', () => {
+    resetSandStyle()
+    expect(fieldResolution(600)).toBe(220) // Standard: flüssige Frames
+    expect(fieldResolution(600, true)).toBe(previewFieldResolution(600))
+    expect(livePlowRadius(220)).toBeGreaterThan(livePlowRadius(1024, true))
+  })
+
+  it('haelt zwei eng benachbarte Spuren im feinen Feld getrennt', () => {
+    resetSandStyle()
+    const n = 1024
+    const field = createSandField(n)
+    const radius = previewPlowRadius(n)
+    // Zwei waagerechte Linien mit 16 Zellen Abstand (ca. 0,0156 normiert).
+    const upper = 512.5 / n
+    const lower = 528.5 / n
+    plowSegment(field, 0.2, upper, 0.8, upper, radius)
+    plowSegment(field, 0.2, lower, 0.8, lower, radius)
+
+    // Beide Furchen sind dunkel ...
+    expect(field.height[512 * n + 512]).toBeLessThan(0.35)
+    expect(field.height[528 * n + 528]).toBeLessThan(0.35)
+    // ... dazwischen liegt Sand (beim alten Radius 0.028 waere es eine Furche).
+    expect(field.height[520 * n + 520]).toBeGreaterThan(0.5)
   })
 })

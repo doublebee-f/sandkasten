@@ -18,13 +18,18 @@ describe('PatternStudio', () => {
       <PatternStudio client={client} status={null} onChanged={() => {}} onUploaded={() => {}} />,
     )
 
-    // Kopf, Layerliste, Gestenhinweis und Exportbereich sind vorhanden.
-    expect(html).toContain('Layerbasierter Generator')
-    expect(html).toContain('Spirale')
+    // Kein Wizard mehr: Layerliste, Form-Editor, Export und Maschine stehen
+    // gleichzeitig im HTML - kein „Weiter“ und keine Schrittanzeige.
+    // React setzt beim Server-Rendering Kommentare zwischen Text und Zahl;
+    // die werden fuer den Textvergleich entfernt.
+    const text = html.replace(/<!--\s*-->/g, '')
+    expect(text).not.toContain('Schritt 1 von 3')
+    expect(html).toContain('studio-layer-list')
+    expect(html).toContain('studio-workspace__column--export')
+    expect(html).toContain('Wischer')
     expect(html).toContain('Griffe skalieren')
-    expect(html).toContain('Maschine und Export')
+    expect(html).not.toContain('Weiter')
     expect(html).toContain('Hochladen &amp; starten')
-    expect(html).toContain('/patterns/')
   })
 })
 

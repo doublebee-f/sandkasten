@@ -8,7 +8,14 @@
 // Quelle des Vertrags: docs/PROJEKT.md, Teil A, Abschnitte 2.2-2.4 und
 // original-source/dune-weaver-firmware/API.md (+ COMMANDS.md).
 
-import type { LedParams, SandSettings, SandStatus, UploadResponse } from './types'
+import type {
+  CoredumpInfo,
+  LedParams,
+  SandSettings,
+  SandStatus,
+  TimeStatus,
+  UploadResponse,
+} from './types'
 
 /** Standard-Timeout fuer kurze Anfragen (Status, Kommandos). */
 const DEFAULT_TIMEOUT_MS = 5000
@@ -38,8 +45,6 @@ export class TableError extends Error {
 }
 
 export interface TableClientOptions {
-  /** Optionales API-Passwort (`$Sand/Password`); sonst weggelassen. */
-  apiKey?: string
   /** Timeout fuer kurze Anfragen in Millisekunden. */
   timeoutMs?: number
 }
@@ -47,12 +52,10 @@ export interface TableClientOptions {
 export class TableClient {
   /** Basis-URL ohne abschliessenden Slash; '' = gleiche Origin (Mock). */
   readonly baseUrl: string
-  private readonly apiKey?: string
   private readonly timeoutMs: number
 
   constructor(baseUrl: string, options: TableClientOptions = {}) {
     this.baseUrl = baseUrl.replace(/\/+$/, '')
-    this.apiKey = options.apiKey
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   }
 
@@ -97,6 +100,35 @@ export class TableClient {
       throw new TableError('/sand_playlists lieferte kein JSON-Array')
     }
     return data.filter((item): item is string => typeof item === 'string')
+  }
+
+  /**
+   * Rohe GET-Route als Text. Fuer die Diagnose-Routen der Firmware
+   * (`/sand_bootlog`, `/sand_log`), die bewusst kein JSON liefern.
+   * Quelle: docs/firmware/API.md, Tabelle "Diagnostic endpoints".
+   */
+  async getText(path: string, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<string> {
+    return this.requestText(path, options)
+  }
+
+  /** Boot-Log (RTC-RAM) der Firmware. */
+  async bootlog(signal?: AbortSignal): Promise<string> {
+    return this.getText('/sand_bootlog', { signal })
+  }
+
+  /** Laufendes Ereignis-Log (RAM, geht beim Neustart verloren). */
+  async log(signal?: AbortSignal): Promise<string> {
+    return this.getText('/sand_log', { signal })
+  }
+
+  /** Letzter Crash-Report (Flash, ueberlebt einen Neustart). */
+  async coredump(signal?: AbortSignal): Promise<CoredumpInfo> {
+    return this.request<CoredumpInfo>('/sand_coredump', { signal })
+  }
+
+  /** Uhrzeit/NTP-Status der Firmware. */
+  async time(signal?: AbortSignal): Promise<TimeStatus> {
+    return this.request<TimeStatus>('/sand_time', { signal })
   }
 
   /** App-Einstellungen (LED, Playlist, Feed) als String-Map lesen. */
@@ -275,10 +307,6 @@ export class TableClient {
 
   // --- intern -------------------------------------------------------------
 
-  private headers(): HeadersInit | undefined {
-    return this.apiKey ? { 'X-Sand-Key': this.apiKey } : undefined
-  }
-
   private async request<T>(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
     const text = await this.requestText(path, init)
     if (text.length === 0) {
@@ -329,7 +357,6 @@ export class TableClient {
     try {
       const response = await fetch(`${this.baseUrl}${path}`, {
         ...init,
-        headers: { ...this.headers(), ...(init.headers ?? {}) },
         signal: controller.signal,
         // Jeder Poll ist eine eigene Verbindung; nichts cachen (API.md 2.4).
         cache: 'no-store',

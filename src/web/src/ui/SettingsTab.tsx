@@ -1,15 +1,16 @@
-// Einstellungen-Tab: Verbindungsziel, API-Passwort und Diagnose.
+// Einstellungen-Tab: Verbindungsziel und Diagnose.
 //
 // Quelle: original-source/myversion_app_firmware/sandtisch_projekt/_2_Software/_2_Frontend/src/lib/components/SettingsTab.svelte
 // Uebernommen: Panel-Aufbau mit Kopfzeile/Online-Chip, Diagnose-Raster und
 // aufklappbare Detailbereiche.
 // Angepasst: React statt Svelte; statt Backend-/Reinigungsmuster-Konfiguration
-// stehen hier die drei Verbindungsarten und der direkte Firmware-Test.
+// stehen hier die zwei Verbindungsarten und der direkte Firmware-Test.
 
 import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
 import type { ConnectionMode, ConnectionSettings } from '../connection'
+import { TestPanel } from './TestPanel'
 
 interface SettingsTabProps {
   settings: ConnectionSettings
@@ -27,11 +28,6 @@ const MODES: Array<{ value: ConnectionMode; label: string; hint: string }> = [
     value: 'mock',
     label: 'Mock (ohne Board)',
     hint: 'Der Vite-Dev-Server simuliert die Firmware. Ideal zum Entwickeln der Oberfläche.',
-  },
-  {
-    value: 'proxy',
-    label: 'Tisch über Proxy',
-    hint: 'Der Dev-Server reicht /table an VITE_TABLE_URL weiter – nötig, weil der ESP32 kein CORS sendet.',
   },
   {
     value: 'direct',
@@ -123,23 +119,6 @@ export function SettingsTab({
           </label>
         )}
 
-        {settings.mode === 'proxy' && (
-          <p className="notice notice--info">
-            Ziel steckt in <code>VITE_TABLE_URL</code> (Standard <code>http://192.168.0.1</code>) und wird beim Start
-            des Dev-Servers gelesen.
-          </p>
-        )}
-
-        <label className="field">
-          <span>API-Passwort (optional)</span>
-          <input
-            type="password"
-            placeholder="nur wenn $Sand/Password gesetzt ist"
-            value={settings.apiKey}
-            onChange={(event) => onChange({ ...settings, apiKey: event.target.value })}
-          />
-        </label>
-
         <div className="button-row">
           <button type="button" className="touch-button touch-button--primary" onClick={() => void testConnection()} disabled={probing}>
             {probing ? 'Prüfe…' : 'Verbindung testen'}
@@ -212,12 +191,22 @@ export function SettingsTab({
         {error && <p className="notice notice--error">{error}</p>}
       </div>
 
+      {/* Umfangreicher Hardware-/App-Testbereich (eigene Sicherheitsfreigabe). */}
+      <TestPanel
+        client={client}
+        status={status}
+        error={error}
+        baseUrl={baseUrl}
+        mode={settings.mode}
+        refresh={refresh}
+      />
+
       <details className="panel thr-panel">
         <summary>Hinweise zum Betrieb</summary>
         <div className="panel-body">
           <p className="hint">
-            Die Web-App ist eine reine Browser-Anwendung ohne Backend. Im Dev-Betrieb übernimmt der Vite-Proxy die
-            Verbindung zum ESP32, weil die Firmware keine CORS-Header sendet.
+            Die Web-App ist eine reine Browser-Anwendung ohne Backend. Der Dev-Betrieb nutzt den integrierten Mock;
+            auf dem Tisch läuft der Build unter <code>/app/</code> und spricht die API derselben Origin an.
           </p>
           <p className="hint">
             Der API-Vertrag steht in <code>docs/PROJEKT.md</code>, Teil A, Abschnitt 2. Das Musterformat ist in

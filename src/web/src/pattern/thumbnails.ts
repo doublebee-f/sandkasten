@@ -2,8 +2,8 @@
 //
 // Zweck: Die Mini-Vorschauen und das grosse Sandbett sollen dieselben Daten
 // benutzen, ohne den ESP32 mehrfach zu belasten. Gespeichert werden
-//   - die ausgeduennte Polarpunktliste einer `.thr`-Datei (kein SVG), damit
-//     sowohl das Relief-Rendering als auch spaetere Auswertungen dieselbe
+//   - die ausgeduennte Polarpunktliste einer `.thr`-Datei samt Byte-Offsets
+//     (kein SVG), damit Relief-Rendering und Fortschrittsumrechnung dieselbe
 //     Quelle haben, und
 //   - das fertige Vorschaubild von der SD-Karte (`cached_images/...png`),
 //     sobald es eines gibt.
@@ -20,8 +20,8 @@
 
 import { TableError } from '../api/TableClient'
 import type { TableClient } from '../api/TableClient'
-import { parseThr, sampleThrPoints } from './thrPreview'
-import type { ThrPolarPoint } from './thrPreview'
+import { parseThrIndexed, sampleThrIndexed } from './thrPreview'
+import type { ThrIndexedPoints, ThrPolarPoint } from './thrPreview'
 
 /** Hoechstens so viele Punktlisten gleichzeitig behalten. */
 const MAX_ENTRIES = 12
@@ -29,8 +29,17 @@ const MAX_ENTRIES = 12
 /** Hoechstens so viele Vorschaubilder gleichzeitig als Object-URL halten. */
 const MAX_IMAGES = 24
 
-/** Laufzeit-Cache fuer Punktlisten (schnell, ohne weiteren SD-Abruf). */
-const memory = new Map<string, ThrPolarPoint[]>()
+/**
+ * Laufzeit-Cache fuer Punktlisten samt Byte-Offsets (ohne weiteren SD-Abruf).
+ *
+ * Die Offsets werden mitgespeichert, weil `/sand_status.progress` byte-basiert
+ * ist. Quelle: original-source/dune-weaver-firmware/FluidNC/src/SandStatus.cpp
+ * (`executed_percent()`). Wuerden wir nur die Punkte behalten, muesste die
+ * Live-Anzeige den Firmware-Fortschritt auf unsere ausgeduennten Array-Indizes
+ * umrechnen - bei
+ * Kommentarzeilen und unterschiedlich langen Winkelzahlen waere das falsch.
+ */
+const memory = new Map<string, ThrIndexedPoints>()
 
 /** Fertige Vorschaubilder: Schluessel -> Object-URL. */
 const images = new Map<string, string>()
@@ -106,8 +115,8 @@ export function previewImagePath(path: string): string {
 // Punktlisten
 // ---------------------------------------------------------------------------
 
-/** Zwischengespeicherte Punkte fuer einen Schluessel lesen (oder undefined). */
-export function getPatternPoints(key: string): ThrPolarPoint[] | undefined {
+/** Zwischengespeicherte Punkte samt Byte-Offsets lesen (oder undefined). */
+export function getPatternIndex(key: string): ThrIndexedPoints | undefined {
   const cached = memory.get(key)
   if (!cached) return undefined
   // Frisch benutzte Eintraege nach hinten: so fliegt der aelteste zuerst.
@@ -116,9 +125,14 @@ export function getPatternPoints(key: string): ThrPolarPoint[] | undefined {
   return cached
 }
 
-/** Punktliste merken; aeltere Eintraege fallen als erste wieder raus. */
-export function setPatternPoints(key: string, points: ThrPolarPoint[]): void {
-  const bounded = sampleThrPoints(points)
+/** Zwischengespeicherte Punkte fuer einen Schluessel lesen (oder undefined). */
+export function getPatternPoints(key: string): ThrPolarPoint[] | undefined {
+  return getPatternIndex(key)?.points
+}
+
+/** Punkte samt Offset-Tabelle merken; aeltere Eintraege fallen zuerst raus. */
+function setPatternIndex(key: string, index: ThrIndexedPoints): void {
+  const bounded = sampleThrIndexed(index)
   memory.delete(key)
   memory.set(key, bounded)
   while (memory.size > MAX_ENTRIES) {
@@ -127,6 +141,28 @@ export function setPatternPoints(key: string, points: ThrPolarPoint[]): void {
     memory.delete(oldest)
   }
   notifyThumbnails()
+}
+
+/**
+ * Punktliste merken.
+ *
+ * Die Offsets sind optional: Das Musterstudio kennt frisch erzeugte Punkte noch
+ * nicht als Datei. Dann nehmen wir eine lineare 1-basierte Tabelle, damit der
+ * Fortschritt wenigstens gleichmaessig auf die Punkte verteilt wird. Sobald die
+ * Datei von der SD-Karte gelesen wird, überschreiben die echten Byte-Positionen
+ * diese Naeherung.
+ */
+export function setPatternPoints(
+  key: string,
+  points: ThrPolarPoint[],
+  offsets?: number[],
+  totalBytes?: number,
+): void {
+  setPatternIndex(key, {
+    points,
+    offsets: offsets ?? points.map((_, index) => index + 1),
+    totalBytes: totalBytes ?? points.length,
+  })
 }
 
 /**
@@ -245,29 +281,40 @@ export function loadPreviewImage(client: TableClient, path: string): Promise<str
  * eine Playlist mit gleichem Cover nicht mehrere Verbindungen gleichzeitig
  * oeffnet.
  */
-const pending = new Map<string, Promise<ThrPolarPoint[]>>()
+const pending = new Map<string, Promise<ThrIndexedPoints>>()
 
-export function loadPatternPoints(client: TableClient, path: string): Promise<ThrPolarPoint[]> {
+/**
+ * `.thr`-Datei laden und mit den echten Byte-Offsets im Cache ablegen.
+ *
+ * Die Offsets bleiben auch nach dem Ausduennen die Positionen in der
+ * Originaldatei, damit der Firmware-Fortschritt weiter darauf passt.
+ */
+export function loadPatternIndex(client: TableClient, path: string): Promise<ThrIndexedPoints> {
   const key = thumbnailKey(path)
-  const cached = getPatternPoints(key)
+  const cached = getPatternIndex(key)
   if (cached) return Promise.resolve(cached)
 
   const running = pending.get(key)
   if (running) return running
 
   const task = enqueue(async () => {
-    const cachedNow = getPatternPoints(key)
+    const cachedNow = getPatternIndex(key)
     if (cachedNow) return cachedNow
     const text = await client.fetchFile(patternFilePath(key))
-    const points = sampleThrPoints(parseThr(text))
-    setPatternPoints(key, points)
-    return points
+    const index = parseThrIndexed(text)
+    setPatternIndex(key, index)
+    return getPatternIndex(key) ?? index
   }).finally(() => {
     pending.delete(key)
   })
 
   pending.set(key, task)
   return task
+}
+
+/** Nur die Punkte laden (bestehende Aufrufer der Mini-Vorschauen). */
+export function loadPatternPoints(client: TableClient, path: string): Promise<ThrPolarPoint[]> {
+  return loadPatternIndex(client, path).then((index) => index.points)
 }
 
 // ---------------------------------------------------------------------------

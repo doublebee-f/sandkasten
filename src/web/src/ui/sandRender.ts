@@ -1,4 +1,4 @@
-// Sand-Relief fuer das Sandbett: Hohenfeld, Kugelfurche und Graustufenbild.
+// Sand-Relief fuer das Sandbett: Hohenfeld, Kugelfurche und Sandfarbenbild.
 //
 // Quelle: original-source/sand.html, Klasse `SisyphusBallLoader`
 //         (Abschnitt "5. MAGNETKUGEL-FURCHE", ca. Zeile 1000-1147)
@@ -10,7 +10,8 @@
 //     (Licht von oben links) samt feinem Korn,
 //   - die metallische Kugel mit Glanzpunkt und Kontaktschatten.
 // Angepasst:
-//   - neutrales Grau statt beiger Sandpalette (unser dunkles UI),
+//   - die warme Sandpalette des Originals (etwas dunkler wirkend durch die
+//     abgeschwaechte Vignette und den dunklen Rahmen),
 //   - Hohenfeld in normierten Bettkoordinaten statt Pixelkoordinaten,
 //   - deterministisches Korn (gleiche Optik in allen Vorschauen),
 //   - keine globale Rueckfederung: eine Furche bleibt bis zum Clear-Muster,
@@ -19,18 +20,28 @@
 //     aus einer erfundenen Uhr,
 //   - die Formwerte sind ueber `ui/sandStyle.ts` einstellbar (Eigenentwicklung).
 //     Der Wall wird dabei auf einen Zielwert statt additiv aufgebaut, damit
-//     langsame Musterstellen keine grauen Kleckse erzeugen.
+//     langsame Musterstellen keine grauen Kleckse erzeugen,
+//   - statische Vorschauen werden ueberabtastet und weich heruntergerechnet
+//     (Quelle: `original-source/dune-weaver/modules/core/preview.py` aus dem
+//     Repo `dune-weaver`: RENDER_SIZE 2048, DISPLAY_SIZE 512, LANCZOS),
+//     damit auch sehr feine Linien erhalten bleiben.
 //
 // Die reinen Rechenfunktionen sind absichtlich ohne DOM, damit sie in
 // `vitest` ohne Browser geprueft werden koennen.
 
 import type { ThrPolarPoint } from '../pattern/thrPreview'
+import { interpolateThrRange } from '../pattern/thrPreview'
 import { getSandStyle } from './sandStyle'
+
+// Die Interpolation liegt zentral in `thrPreview.ts`, damit Mini-Vorschau und
+// Live-Sandbett exakt dieselbe Polarkurve zeichnen. Hier nur re-exportiert,
+// weil die bestehenden Aufrufer und Tests sie aus dem Renderer kennen.
+export { thrPointAt } from '../pattern/thrPreview'
 
 /** Radius der Sandflaeche im Verhaeltnis zur halben Canvas-Breite. */
 export const SAND_BED_SCALE = 0.9
-/** Dunkler Rand ausserhalb der Sandflaeche. */
-export const SAND_OUTER = '#1a1a1a'
+/** Dunkler, leicht warmer Rand ausserhalb der Sandflaeche (wie sand.html). */
+export const SAND_OUTER = '#141417'
 
 /** Hoehe der ebenen Sandflaeche (0 = tiefe Furche, 1 = hoher Wall). */
 const BASE_HEIGHT = 0.5
@@ -79,23 +90,87 @@ export function resetSandField(field: SandField): void {
 }
 
 /**
- * Aufloesung des Hohenfelds fuer eine Canvas-Kante in Geraetepixeln.
+ * Aufloesung des Hohenfelds fuer das **live** Sandbett (Canvas-Kante in
+ * Geraetepixeln).
  *
- * Etwa zwei Geraetepixel pro Zelle: fein genug fuer weiche Furchen, grob
- * genug fuer 60 fps auf dem Handy.
+ * Standardmaessig etwa zwei Geraetepixel pro Zelle: fein genug fuer weiche
+ * Furchen, grob genug fuer flüssige Frames auf dem Handy. Mit `highQuality`
+ * wird dieselbe Ueberabtastung wie in der statischen Vorschau verwendet - der
+ * Nutzer nimmt dann bewusst den hoeheren Frame-Aufwand in Kauf.
  */
-export function fieldResolution(pixelSize: number): number {
-  return Math.max(40, Math.min(220, Math.round(pixelSize / 2)))
+export function fieldResolution(pixelSize: number, highQuality = false): number {
+  return highQuality
+    ? previewFieldResolution(pixelSize)
+    : Math.max(40, Math.min(220, Math.round(pixelSize / 2)))
 }
 
-/** Kugelradius fuer das grosse, live laufende Sandbett (normiert). */
-export function livePlowRadius(n: number): number {
-  return Math.max(0.012, 2 / n) * getSandStyle().ballRadius
+/**
+ * Kugelradius fuer das live laufende Sandbett (normiert).
+ *
+ * Im hohen Modus gilt derselbe duenne Radius wie in der statischen Vorschau;
+ * sonst bleibt der groessere Standardwert, damit die Spur auch auf dem
+ * groben Feld lückenlos ist.
+ */
+export function livePlowRadius(n: number, highQuality = false): number {
+  return highQuality
+    ? previewPlowRadius(n)
+    : Math.max(0.012, 2 / n) * getSandStyle().ballRadius
 }
 
-/** Etwas kraeftigere Spur fuer Mini-Vorschauen (normiert). */
+/**
+ * Ueberabtastung statischer Vorschauen.
+ *
+ * Das Hohenfeld wird mit doppelter Zielkante gerechnet und danach weich
+ * verkleinert. Bei feinen Mustern bleiben die Linien so getrennt, statt in
+ * einer groben Zelle zu verschmelzen. Der Deckel begrenzt Speicher und
+ * Rechenzeit bei sehr grossen Canvases.
+ *
+ * Quelle des Prinzips: original-source/dune-weaver/modules/core/preview.py
+ * (`RENDER_SIZE = 2048`, `DISPLAY_SIZE = 512`, LANCZOS-Reduktion).
+ */
+export const PREVIEW_SUPERSAMPLE = 2
+export const PREVIEW_FIELD_MAX = 1024
+
+export function previewFieldResolution(pixelSize: number): number {
+  return Math.max(64, Math.min(PREVIEW_FIELD_MAX, Math.round(pixelSize * PREVIEW_SUPERSAMPLE)))
+}
+
+/**
+ * Linienbreite statischer Vorschauen (normiert).
+ *
+ * Die alten Werte (`max(0.028, 2.4/n)`) waren bei hohen Aufloesungen von der
+ * festen Untergrenze beherrscht: 0.028 entsprachen im 512er-Bild rund 14 px,
+ * weshalb benachbarte Linien zu einem Block zusammenliefen. Jetzt ist die
+ * Breite nur so gross wie noetig, damit die Spur lückenlos ist
+ * (mindestens 1,6 Zellen), und kann ueber die Sand-Optik verstellt werden.
+ */
 export function previewPlowRadius(n: number): number {
-  return Math.max(0.028, 2.4 / n) * getSandStyle().ballRadius
+  return Math.max(0.006, 1.6 / n) * getSandStyle().ballRadius
+}
+
+/**
+ * Ueberabtastetes Hohenfeld weich auf die Zielgroesse verkleinern.
+ *
+ * Es wird schrittweise halbiert (jeweils mit `imageSmoothingQuality = high`).
+ * Das entspricht praktisch einer Mipmap-Kette und kommt dem LANCZOS-Ergebnis
+ * aus `dune-weaver` nahe, ohne eine Bibliothek oder einen eigenen Kernel zu
+ * brauchen.
+ */
+export function downscaleFieldImage(source: HTMLCanvasElement, targetSize: number): HTMLCanvasElement {
+  let current = source
+  while (current.width > targetSize) {
+    const nextSize = Math.max(targetSize, Math.ceil(current.width / 2))
+    const next = document.createElement('canvas')
+    next.width = nextSize
+    next.height = nextSize
+    const ctx = next.getContext('2d')
+    if (!ctx) return current
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(current, 0, 0, nextSize, nextSize)
+    current = next
+  }
+  return current
 }
 
 /** Kugelradius in Bildpunkten (live und statische Vorschau). */
@@ -116,13 +191,30 @@ export function sandPoint(theta: number, rho: number): { x: number; y: number } 
   }
 }
 
+/** Bewegungsrichtung eines Kugelstempels (normierte Bettkoordinaten). */
+export interface StampDirection {
+  x: number
+  y: number
+}
+
 /**
  * Kugel an einer Stelle in den Sand druecken.
  *
  * Innen: Furche. Direkt daneben: Wall aus verdraengtem Sand. Die Werte
  * folgen dem Original, nur ohne dessen globale Rueckfederung.
+ *
+ * Wird eine Bewegungsrichtung übergeben, liegt der Wall **seitlich der Spur**
+ * statt rund um die Kugel. Das entspricht eher dem realen Tisch: Die Kugel
+ * schiebt Sand nach links und rechts, nicht nach vorn und hinten. Ohne
+ * Richtung bleibt das runde Stampfen erhalten (Statische Vorschau und Tests).
  */
-export function stampBall(field: SandField, x: number, y: number, radius: number): void {
+export function stampBall(
+  field: SandField,
+  x: number,
+  y: number,
+  radius: number,
+  direction?: StampDirection,
+): void {
   const { n, height } = field
   const style = getSandStyle()
   const rBall = Math.max(1 / n, radius)
@@ -132,6 +224,15 @@ export function stampBall(field: SandField, x: number, y: number, radius: number
   // addiert zu werden. Bei sehr langsamen Stellen wurde sonst dieselbe Zelle
   // hunderte Male getroffen und der Rand lief gegen 1 (hellgraue Kleckse).
   const rimTarget = Math.min(1, BASE_HEIGHT + style.rimHeight)
+
+  // Richtung normalisieren; ein ungueltiger Vektor bedeutet „stehende Kugel“.
+  let dir: StampDirection | undefined
+  if (direction) {
+    const length = Math.hypot(direction.x, direction.y)
+    if (length > 0) dir = { x: direction.x / length, y: direction.y / length }
+  }
+  const perp = dir ? { x: -dir.y, y: dir.x } : null
+
   const minX = Math.max(0, Math.floor((x - rRim) * n))
   const maxX = Math.min(n - 1, Math.ceil((x + rRim) * n))
   const minY = Math.max(0, Math.floor((y - rRim) * n))
@@ -142,19 +243,32 @@ export function stampBall(field: SandField, x: number, y: number, radius: number
     for (let gx = minX; gx <= maxX; gx++) {
       const px = (gx + 0.5) / n
       const index = gy * n + gx
-      const distance = Math.hypot(px - x, py - y)
+      const dx = px - x
+      const dy = py - y
 
-      if (distance < rBall) {
+      // Querabstand zur Bewegungsrichtung bestimmt die Furche. Ohne Richtung
+      // ist er einfach der Abstand zur Kugelmitte.
+      let across = Math.hypot(dx, dy)
+      let along = 0
+      if (dir && perp) {
+        across = Math.abs(dx * perp.x + dy * perp.y)
+        along = Math.abs(dx * dir.x + dy * dir.y)
+      }
+      // Etwas Laenge entlang der Spur zulassen, damit aufeinanderfolgende
+      // Stempel keine Luecken im Wall hinterlassen.
+      if (along > rBall * 1.1) continue
+
+      if (across < rBall) {
         // Furche eindruecken: je weiter aussen, desto flacher.
-        const target = grooveTarget + (distance / rBall) * 0.15
+        const target = grooveTarget + (across / rBall) * 0.15
         height[index] += (target - height[index]) * style.grooveStrength
-      } else if (distance < rRim) {
+      } else if (across < rRim) {
         // Wall: sinusfoermig ansteigend und wieder abfallend.
         // Wichtig: eine bereits vorhandene Furche wird nicht wieder aufgefuellt.
         // Sonst legt der Wall der naechsten Kugelposition Sand in die Furche
         // davor - bei langsamen Stellen wurde die Delle dadurch grau.
         if (height[index] >= BASE_HEIGHT - 0.01) {
-          const rimFactor = Math.sin(((distance - rBall) / (rRim - rBall)) * Math.PI)
+          const rimFactor = Math.sin(((across - rBall) / (rRim - rBall)) * Math.PI)
           const target = BASE_HEIGHT + (rimTarget - BASE_HEIGHT) * rimFactor
           height[index] += (target - height[index]) * style.grooveStrength
         }
@@ -180,25 +294,12 @@ export function plowSegment(
   const distance = Math.hypot(bx - ax, by - ay)
   const step = Math.max(1 / field.n, radius * 0.55)
   const count = Math.max(1, Math.ceil(distance / step))
+  const direction: StampDirection | undefined =
+    distance > 0 ? { x: (bx - ax) / distance, y: (by - ay) / distance } : undefined
 
   for (let index = 0; index <= count; index++) {
     const t = index / count
-    stampBall(field, ax + (bx - ax) * t, ay + (by - ay) * t, radius)
-  }
-}
-
-/** Punkt an einer gebrochenen Indexposition (0..last) interpolieren. */
-export function thrPointAt(points: ThrPolarPoint[], value: number): ThrPolarPoint {
-  const last = points.length - 1
-  if (last <= 0) return points[0]
-  const clamped = Math.max(0, Math.min(last, value))
-  const index = Math.min(last - 1, Math.floor(clamped))
-  const fraction = clamped - index
-  const a = points[index]
-  const b = points[index + 1]
-  return {
-    theta: a.theta + (b.theta - a.theta) * fraction,
-    rho: a.rho + (b.rho - a.rho) * fraction,
+    stampBall(field, ax + (bx - ax) * t, ay + (by - ay) * t, radius, direction)
   }
 }
 
@@ -216,28 +317,22 @@ export function plowFraction(
   radius: number,
 ): void {
   if (points.length === 0) return
-  const last = points.length - 1
-  const start = Math.max(0, Math.min(last, from))
-  const end = Math.max(start, Math.min(last, to))
-  const first = thrPointAt(points, start)
-  let previous = sandPoint(first.theta, first.rho)
 
+  // Dieselbe Polarkurve wie in der Mini-Vorschau: Zwischenpunkte liegen auf
+  // dem Arm-Bogen, nicht auf einer Sehne durch die Cartesian-Punkte.
+  const curve = interpolateThrRange(points, from, to, { maxAngle: Math.PI / 64 })
+  if (curve.length === 0) return
+
+  const first = sandPoint(curve[0].theta, curve[0].rho)
   // Startpunkt immer stempeln: so entsteht auch bei Fortschritt 0 ein
   // kleiner Abdruck und die Kugel hat eine sichtbare Spur.
-  stampBall(field, previous.x, previous.y, radius)
+  stampBall(field, first.x, first.y, radius)
+  let previous = first
 
-  for (let index = Math.floor(start) + 1; index <= end; index++) {
-    const current = thrPointAt(points, index)
-    const next = sandPoint(current.theta, current.rho)
-    plowSegment(field, previous.x, previous.y, next.x, next.y, radius)
-    previous = next
-  }
-
-  // Gebrochenes Ende (z. B. 42,7 % der Datei) exakt nachziehen.
-  if (end > Math.floor(end) && end < last) {
-    const current = thrPointAt(points, end)
-    const next = sandPoint(current.theta, current.rho)
-    plowSegment(field, previous.x, previous.y, next.x, next.y, radius)
+  for (let index = 1; index < curve.length; index++) {
+    const current = sandPoint(curve[index].theta, curve[index].rho)
+    plowSegment(field, previous.x, previous.y, current.x, current.y, radius)
+    previous = current
   }
 }
 
@@ -271,7 +366,7 @@ export function plowCartesian(
 }
 
 /**
- * Hohenfeld als RGBA-Bild rendern (Graustufen mit gerichteter Beleuchtung).
+ * Hohenfeld als RGBA-Bild rendern (Sandfarben mit gerichteter Beleuchtung).
  *
  * `target` kann ein vorhandener Puffer sein, damit im Livebetrieb nicht bei
  * jedem Fortschritt ein neues Array entsteht.
@@ -291,12 +386,12 @@ export function renderSandField(field: SandField, target?: Uint8ClampedArray): U
       const slope = (h - left) * 0.7 + (h - up) * 0.7
       const shade = clamp01(h + slope * contrast + grain[index])
 
-      // Dunkles Neutralgrau: Furchen fast schwarz, Waelle heller.
-      const value = Math.round(24 + shade * 62)
+      // Warme Sandpalette aus `sand.html` (r = 135 + shade*105 usw.):
+      // Furchen dunkelbraun, Waelle hell sandfarben.
       const offset = index * 4
-      out[offset] = value + 2
-      out[offset + 1] = value
-      out[offset + 2] = value - 2
+      out[offset] = Math.round(135 + shade * 105)
+      out[offset + 1] = Math.round(100 + shade * 108)
+      out[offset + 2] = Math.round(62 + shade * 105)
       out[offset + 3] = 255
     }
   }
@@ -333,7 +428,7 @@ export function paintSandBed(
   // Leichte Abdunklung zum Rand hin gibt der Flaeche Tiefe.
   const vignette = ctx.createRadialGradient(center, center, radius * 0.72, center, center, radius)
   vignette.addColorStop(0, 'rgba(0, 0, 0, 0)')
-  vignette.addColorStop(1, 'rgba(0, 0, 0, 0.42)')
+  vignette.addColorStop(1, 'rgba(0, 0, 0, 0.22)')
   ctx.fillStyle = vignette
   ctx.fillRect(0, 0, size, size)
   ctx.restore()
@@ -377,7 +472,9 @@ export function paintSandPreview(
   source: SandPreviewSource,
 ): void {
   const { points, vertices, maxRadius = 1, ball = null } = source
-  const n = fieldResolution(pixel)
+  // Statische Bilder werden ueberabtastet: feine Muster brauchen mehr Zellen,
+  // als die Animation sie sich leisten kann (siehe `previewFieldResolution`).
+  const n = previewFieldResolution(pixel)
   const field = createSandField(n)
 
   if (points && points.length > 0) {
@@ -396,7 +493,8 @@ export function paintSandPreview(
   image.data.set(renderSandField(field))
   gridCtx.putImageData(image, 0, 0)
 
-  paintSandBed(ctx, grid, pixel)
+  // Erst schrittweise verkleinern, dann in den runden Bett-Rahmen zeichnen.
+  paintSandBed(ctx, downscaleFieldImage(grid, pixel), pixel)
 
   if (ball) {
     const position = sandPoint(ball.theta, ball.rho)
@@ -435,4 +533,69 @@ export function drawSteelBall(
   ctx.arc(x - r * 0.32, y - r * 0.34, r * 0.2, 0, Math.PI * 2)
   ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
   ctx.fill()
+}
+
+/**
+ * Kalibrierungs-Marker: gemeldete θ/ρ-Position gegen aus der Datei abgeleitete
+ * Position zeichnen (Eigenentwicklung, keine Portierung).
+ *
+ * Beide Marker liegen in normierten Bettkoordinaten (0..1) und werden erst hier
+ * in Bildpunkte umgerechnet. Weichen sie ab, ist entweder der Fortschritt der
+ * Firmware nicht synchron zur Datei oder die Nullstellung des Tisches
+ * (ThetaOffset) muss nachgezogen werden. Die Verbindungslinie macht die
+ * Abweichung auch auf einem kleinen Handy-Display sichtbar.
+ */
+export function drawPositionDebug(
+  ctx: CanvasRenderingContext2D,
+  pixel: number,
+  reported: { x: number; y: number } | null,
+  derived: { x: number; y: number } | null,
+): void {
+  if (!reported && !derived) return
+
+  const toPixel = (point: { x: number; y: number }) => ({ x: point.x * pixel, y: point.y * pixel })
+  const status = reported ? toPixel(reported) : null
+  const file = derived ? toPixel(derived) : null
+  const marker = Math.max(6, pixel * 0.016)
+  const fontSize = Math.max(10, Math.round(pixel * 0.028))
+
+  ctx.save()
+
+  if (status && file) {
+    ctx.beginPath()
+    ctx.moveTo(status.x, status.y)
+    ctx.lineTo(file.x, file.y)
+    ctx.strokeStyle = 'rgba(255, 215, 73, 0.9)'
+    ctx.lineWidth = Math.max(1, pixel * 0.003)
+    ctx.setLineDash?.([marker * 0.5, marker * 0.4])
+    ctx.stroke()
+    ctx.setLineDash?.([])
+  }
+
+  const markerAt = (point: { x: number; y: number }, color: string, label: string) => {
+    ctx.beginPath()
+    ctx.arc(point.x, point.y, marker, 0, Math.PI * 2)
+    ctx.strokeStyle = color
+    ctx.lineWidth = Math.max(1.5, pixel * 0.004)
+    ctx.stroke()
+
+    ctx.beginPath()
+    ctx.moveTo(point.x - marker * 1.5, point.y)
+    ctx.lineTo(point.x + marker * 1.5, point.y)
+    ctx.moveTo(point.x, point.y - marker * 1.5)
+    ctx.lineTo(point.x, point.y + marker * 1.5)
+    ctx.stroke()
+
+    ctx.font = `${fontSize}px system-ui, sans-serif`
+    const text = ctx.measureText(label).width
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'
+    ctx.fillRect(point.x + marker, point.y - marker * 2.6, text + 8, fontSize + 6)
+    ctx.fillStyle = color
+    ctx.fillText(label, point.x + marker + 4, point.y - marker * 1.3)
+  }
+
+  if (status) markerAt(status, '#4dd0e1', 'Status θ/ρ')
+  if (file) markerAt(file, '#ffd749', 'Datei')
+
+  ctx.restore()
 }

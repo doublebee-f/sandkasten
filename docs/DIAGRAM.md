@@ -44,7 +44,7 @@ flowchart LR
             EXEC --> KIN
         end
 
-        SD[("<b>microSD-Karte</b><br/><br/><div style='text-align:left;'>• Musterdateien (.thr = Theta/Rho Polarkoordinaten)<br/><br/>• Playlists<br/><br/>• Web-App-Dateien</div>")]
+        SD[("<b>microSD-Karte</b><br/><br/><div style='text-align:left;'>• Musterdateien (.thr = Theta/Rho Polarkoordinaten)<br/><br/>• Playlists<br/><br/>• Katalog (index.json)<br/><br/>• Vorschaubilder (cached_images/)<br/><br/>• Web-App-Build (web/)</div>")]
 
         WEBSERVER <--> FW
         FW <--> SD

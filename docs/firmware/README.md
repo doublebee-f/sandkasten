@@ -22,13 +22,15 @@ firmware folds all of that onto the ESP32:
   configurable theta zero offset
 - A stateless **HTTP/JSON API** for clients to drive the table
 
-## Headless by design
+## No UI in flash
 
-The table holds **no web UI**. It exposes an HTTP API and is driven by clients (a
-phone/desktop/web app, Home Assistant, scripts). Motion is controlled over stateless
-HTTP — `POST`/`GET` to `/command` and the `/sand_*` action routes — and status is
-polled from `/sand_status` (~1 Hz). The WebUI WebSocket is disabled (it raced motion
-on this hardware).
+The table holds **no web UI in flash**. It exposes an HTTP API plus the WiFi portal;
+the built web app lives on the SD card under `/web` and is served at `/app/`
+(`sandtisch.local/app/` on the LAN, `192.168.0.1/app/` in hotspot mode). Clients
+(phone/desktop browser, Home Assistant, scripts) drive it over stateless HTTP —
+`POST`/`GET` to `/command` and the `/sand_*` action routes — and poll status from
+`/sand_status` (~1 Hz). The WebUI WebSocket is disabled (it raced motion on this
+hardware).
 
 ## Documentation
 

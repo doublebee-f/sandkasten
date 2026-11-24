@@ -15,8 +15,8 @@
 // TableClient statt eines Node-Backends. Die Firmware kennt keinen
 // Power-Parameter - Ausschalten laeuft deshalb ueber den Effekt "off".
 // Neu (Eigenentwicklung):
-//  - Effekte und Paletten stehen direkt im Editor. Ein Tippen uebernimmt die
-//    Auswahl sofort; der gewaehlte Wert steht oben in der Liste.
+//  - Effekte, Paletten und Regler stehen als drei Tabs direkt im Editor. Ein
+//    Tippen uebernimmt die Auswahl sofort; der gewaehlte Wert steht oben.
 //  - Alle Listeneintraege animieren ihre Vorschau (gedrosselt auf ~12 fps).
 //  - Die Feineinstellungen (Zustaende, Kugel) oeffnen ein eigenes Modal.
 //  - Ring und Thumbnails rechnen mit 100 % Helligkeit, damit Effekt und
@@ -42,7 +42,7 @@ interface LedEditorProps {
   onChanged: () => void
 }
 
-type LibraryTab = 'effects' | 'palettes'
+type LibraryTab = 'effects' | 'palettes' | 'controls'
 
 const DEFAULT_COLOR = '#FFB060'
 const DEFAULT_COLOR2 = '#0040FF'
@@ -375,9 +375,9 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
             </LedRing>
           </section>
 
-          {/* Effekte und Paletten direkt im Editor - ein Tippen genuegt. */}
-          <section className="led-library" aria-label="Effekte und Paletten">
-            <div className="led-library__tabs" role="tablist" aria-label="Kategorie wählen">
+          {/* Effekte, Paletten und Regler als drei Tabs direkt im Editor. */}
+          <section className="led-library" aria-label="Effekte, Paletten und Regler">
+            <div className="led-library__tabs" role="tablist" aria-label="Bereich wählen">
               <button
                 type="button"
                 role="tab"
@@ -396,149 +396,162 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
               >
                 Paletten
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={libraryTab === 'controls'}
+                className={`led-library__tab${libraryTab === 'controls' ? ' is-active' : ''}`}
+                onClick={() => setLibraryTab('controls')}
+              >
+                Regler
+              </button>
             </div>
 
-            <div
-              className="led-library__list"
-              role="radiogroup"
-              aria-label={libraryTab === 'effects' ? 'Effekt wählen' : 'Palette wählen'}
-            >
-              {libraryTab === 'effects'
-                ? sortedEffects.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={option.id === effect}
-                      className={`led-effect${option.id === effect ? ' led-effect--on' : ''}`}
-                      onClick={() => chooseEffect(option.id)}
-                    >
-                      <span className="led-effect__preview" aria-hidden="true">
-                        <LedRing
-                          className="led-preview__ring--mini"
-                          effect={option.id}
-                          palette={palette}
-                          color={color}
-                          color2={color2}
-                          brightness={PREVIEW_BRIGHTNESS}
-                          speed={speed}
-                          intensity={intensity}
-                          count={12}
-                          refreshMs={THUMB_REFRESH_MS}
-                        />
-                      </span>
-                      <span className="led-effect__text">
-                        <strong>{option.label}</strong>
-                      </span>
-                      {option.id === effect && <span className="led-effect__check" aria-hidden="true">✓</span>}
-                    </button>
-                  ))
-                : sortedPalettes.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={option.id === palette}
-                      className={`led-palette${option.id === palette ? ' led-palette--on' : ''}`}
-                      onClick={() => choosePalette(option.id)}
-                    >
-                      <span className="led-palette__strip" aria-hidden="true">
-                        {option.colors.map((value, index) => (
-                          <i key={index} style={{ background: value }} />
-                        ))}
-                      </span>
-                      <span className="led-palette__name">{option.label}</span>
-                      {option.id === palette && <span className="led-effect__check" aria-hidden="true">✓</span>}
-                    </button>
-                  ))}
-            </div>
-          </section>
+            {libraryTab === 'controls' ? (
+              <div className="led-controls">
+                <div className="led-section-head">
+                  <h3>Regler</h3>
+                </div>
 
-          <div className="led-section-head">
-            <h3>Regler</h3>
-          </div>
+                <div className="led-sliders">
+                  <SliderField
+                    label="Helligkeit"
+                    value={brightnessPercent}
+                    display={`${brightnessPercent} %`}
+                    iconStart={<MoonIcon />}
+                    iconEnd={<SunIcon />}
+                    onChange={(next) => setBrightness(Math.round(next * 2.55))}
+                    onCommit={() => void push({ brightness }, 'Helligkeit')}
+                  />
 
-          <div className="led-sliders">
-            <SliderField
-              label="Helligkeit"
-              value={brightnessPercent}
-              display={`${brightnessPercent} %`}
-              iconStart={<MoonIcon />}
-              iconEnd={<SunIcon />}
-              onChange={(next) => setBrightness(Math.round(next * 2.55))}
-              onCommit={() => void push({ brightness }, 'Helligkeit')}
-            />
+                  <SliderField
+                    label={current.speedHint ? `Tempo (${current.speedHint})` : 'Tempo'}
+                    value={speedPercent}
+                    display={String(speed)}
+                    iconStart={<GaugeLowIcon />}
+                    iconEnd={<GaugeHighIcon />}
+                    onChange={(next) => setSpeed(clampNumber(Math.round(1 + (next / 100) * 254), 1, 255))}
+                    onCommit={() => void push({ speed }, 'Tempo')}
+                  />
 
-            <SliderField
-              label={current.speedHint ? `Tempo (${current.speedHint})` : 'Tempo'}
-              value={speedPercent}
-              display={String(speed)}
-              iconStart={<GaugeLowIcon />}
-              iconEnd={<GaugeHighIcon />}
-              onChange={(next) => setSpeed(clampNumber(Math.round(1 + (next / 100) * 254), 1, 255))}
-              onCommit={() => void push({ speed }, 'Tempo')}
-            />
+                  {current.intensityLabel && (
+                    <SliderField
+                      label={current.intensityLabel}
+                      value={intensityPercent}
+                      display={String(intensity)}
+                      iconStart={intensityIcons.start}
+                      iconEnd={intensityIcons.end}
+                      onChange={(next) => setIntensity(Math.round(next * 2.55))}
+                      onCommit={() => void push({ intensity }, current.intensityLabel ?? 'Intensität')}
+                    />
+                  )}
+                </div>
 
-            {current.intensityLabel && (
-              <SliderField
-                label={current.intensityLabel}
-                value={intensityPercent}
-                display={String(intensity)}
-                iconStart={intensityIcons.start}
-                iconEnd={intensityIcons.end}
-                onChange={(next) => setIntensity(Math.round(next * 2.55))}
-                onCommit={() => void push({ intensity }, current.intensityLabel ?? 'Intensität')}
-              />
+                {(usesColor || usesColor2) && (
+                  <>
+                    <div className="led-section-head">
+                      <h3>Farbe</h3>
+                    </div>
+
+                    <div className="led-grid">
+                      {usesColor && (
+                        <label className="field">
+                          <span>Farbe</span>
+                          <span className="color-field">
+                            <input
+                              type="color"
+                              value={color}
+                              aria-label="LED-Farbe"
+                              onChange={(event) => {
+                                const next = normalizeHex(event.target.value, DEFAULT_COLOR)
+                                setColor(next)
+                                void push({ color: next.slice(1) }, 'Farbe')
+                              }}
+                            />
+                            <code>{color.toUpperCase()}</code>
+                          </span>
+                        </label>
+                      )}
+
+                      {usesColor2 && (
+                        <label className="field">
+                          <span>Zweitfarbe</span>
+                          <span className="color-field">
+                            <input
+                              type="color"
+                              value={color2}
+                              aria-label="LED-Zweitfarbe"
+                              onChange={(event) => {
+                                const next = normalizeHex(event.target.value, DEFAULT_COLOR2)
+                                setColor2(next)
+                                void push({ color2: next.slice(1) }, 'Zweitfarbe')
+                              }}
+                            />
+                            <code>{color2.toUpperCase()}</code>
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div
+                className="led-library__list"
+                role="radiogroup"
+                aria-label={libraryTab === 'effects' ? 'Effekt wählen' : 'Palette wählen'}
+              >
+                {libraryTab === 'effects'
+                  ? sortedEffects.map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={option.id === effect}
+                        className={`led-effect${option.id === effect ? ' led-effect--on' : ''}`}
+                        onClick={() => chooseEffect(option.id)}
+                      >
+                        <span className="led-effect__preview" aria-hidden="true">
+                          <LedRing
+                            className="led-preview__ring--mini"
+                            effect={option.id}
+                            palette={palette}
+                            color={color}
+                            color2={color2}
+                            brightness={PREVIEW_BRIGHTNESS}
+                            speed={speed}
+                            intensity={intensity}
+                            count={12}
+                            refreshMs={THUMB_REFRESH_MS}
+                          />
+                        </span>
+                        <span className="led-effect__text">
+                          <strong>{option.label}</strong>
+                        </span>
+                        {option.id === effect && <span className="led-effect__check" aria-hidden="true">✓</span>}
+                      </button>
+                    ))
+                  : sortedPalettes.map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={option.id === palette}
+                        className={`led-palette${option.id === palette ? ' led-palette--on' : ''}`}
+                        onClick={() => choosePalette(option.id)}
+                      >
+                        <span className="led-palette__strip" aria-hidden="true">
+                          {option.colors.map((value, index) => (
+                            <i key={index} style={{ background: value }} />
+                          ))}
+                        </span>
+                        <span className="led-palette__name">{option.label}</span>
+                        {option.id === palette && <span className="led-effect__check" aria-hidden="true">✓</span>}
+                      </button>
+                    ))}
+              </div>
             )}
-          </div>
-
-          {(usesColor || usesColor2) && (
-            <>
-              <div className="led-section-head">
-                <h3>Farbe</h3>
-              </div>
-
-              <div className="led-grid">
-                {usesColor && (
-                  <label className="field">
-                    <span>Farbe</span>
-                    <span className="color-field">
-                      <input
-                        type="color"
-                        value={color}
-                        aria-label="LED-Farbe"
-                        onChange={(event) => {
-                          const next = normalizeHex(event.target.value, DEFAULT_COLOR)
-                          setColor(next)
-                          void push({ color: next.slice(1) }, 'Farbe')
-                        }}
-                      />
-                      <code>{color.toUpperCase()}</code>
-                    </span>
-                  </label>
-                )}
-
-                {usesColor2 && (
-                  <label className="field">
-                    <span>Zweitfarbe</span>
-                    <span className="color-field">
-                      <input
-                        type="color"
-                        value={color2}
-                        aria-label="LED-Zweitfarbe"
-                        onChange={(event) => {
-                          const next = normalizeHex(event.target.value, DEFAULT_COLOR2)
-                          setColor2(next)
-                          void push({ color2: next.slice(1) }, 'Zweitfarbe')
-                        }}
-                      />
-                      <code>{color2.toUpperCase()}</code>
-                    </span>
-                  </label>
-                )}
-              </div>
-            </>
-          )}
+          </section>
 
           {loading && <p className="hint">Einstellungen werden geladen …</p>}
           {error && <p className="notice notice--error">{error}</p>}

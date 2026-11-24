@@ -23,7 +23,18 @@ export interface SandStyle {
   ballRadius: number
   /** Verstaerkung der Relief-Schattierung. */
   contrast: number
+  /** Gemeldete und aus der Datei abgeleitete Kugelposition einblenden. */
+  showPosition: boolean
+  /**
+   * Live-Sandbett mit hoher Feldauflösung zeichnen (wie die statische
+   * Vorschau). Kostet deutlich mehr Rechenzeit pro Frame - nur bewusst
+   * einschalten, auf schwachen Geraeten kann die Animation ruckeln.
+   */
+  highResolution: boolean
 }
+
+/** Nur die Zahlenwerte haben Regler; die beiden Schalter sind Toggles. */
+export type NumericSandStyleKey = Exclude<keyof SandStyle, 'showPosition' | 'highResolution'>
 
 /** Werkseinstellung: entspricht dem bisherigen Aussehen. */
 export const DEFAULT_SAND_STYLE: SandStyle = {
@@ -33,10 +44,12 @@ export const DEFAULT_SAND_STYLE: SandStyle = {
   rimWidth: 1.85,
   ballRadius: 1,
   contrast: 1.6,
+  showPosition: false,
+  highResolution: false,
 }
 
 /** Gueltige Bereiche und Schritte fuer die Regler in der Oberflaeche. */
-export const SAND_STYLE_RANGES: Record<keyof SandStyle, { min: number; max: number; step: number }> = {
+export const SAND_STYLE_RANGES: Record<NumericSandStyleKey, { min: number; max: number; step: number }> = {
   grooveDepth: { min: 0.25, max: 0.48, step: 0.01 },
   grooveStrength: { min: 0.1, max: 1, step: 0.05 },
   rimHeight: { min: 0.02, max: 0.2, step: 0.005 },
@@ -50,7 +63,7 @@ const STORAGE_KEY = 'sandtisch.sand-style.v1'
 type Listener = () => void
 const listeners = new Set<Listener>()
 
-function clamp(value: unknown, key: keyof SandStyle): number {
+function clamp(value: unknown, key: NumericSandStyleKey): number {
   const range = SAND_STYLE_RANGES[key]
   const parsed = Number(value)
   if (!Number.isFinite(parsed)) return DEFAULT_SAND_STYLE[key]
@@ -65,6 +78,8 @@ function normalize(value: Partial<SandStyle> | null | undefined): SandStyle {
     rimWidth: clamp(value?.rimWidth, 'rimWidth'),
     ballRadius: clamp(value?.ballRadius, 'ballRadius'),
     contrast: clamp(value?.contrast, 'contrast'),
+    showPosition: value?.showPosition === true,
+    highResolution: value?.highResolution === true,
   }
 }
 

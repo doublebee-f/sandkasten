@@ -13,6 +13,8 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
+import type { ThrIndexedPoints } from '../src/pattern/thrPreview.ts'
+import { parseThrIndexed, pointIndexForProgress, thrPointAt } from '../src/pattern/thrPreview.ts'
 
 /** Ein Muster im Mock-Speicher ("/patterns/spiral.thr" -> Inhalt). */
 interface MockPattern {
@@ -21,10 +23,14 @@ interface MockPattern {
   size: number
 }
 
-/** Eine Playlist: Dateiname (mit .txt) und die Musterpfade aus der Datei. */
+/** Eine Playlist: Dateiname, Musterpfade und die #-Direktiven aus der Datei. */
 interface MockPlaylist {
   filename: string
+  /** Originaltext, damit die App die Einstellungen beim Laden wiederliest. */
+  content: string
   items: string[]
+  shuffle: boolean
+  loop: boolean
 }
 
 /** Binaerdatei auf der "SD-Karte" (z. B. ein Vorschaubild). */
@@ -50,12 +56,26 @@ interface MockState {
   pausedAtMs: number
   /** Basis-Feedrate in mm/min, live ueber /sand_feed?mm= aenderbar. */
   feed: number
+  /** Letzte manuell angefahrene Position (nur im Leerlauf genutzt). */
+  manualTheta: number
+  manualRho: number
+  /** Letzte gemeldete Position, damit Stop/Skip die Kugel nicht zuruecksetzt. */
+  lastTheta: number
+  lastRho: number
+  /** Homing-Parameter, wie sie /sand_settings meldet (Strings). */
+  homingMode: string
+  thetaOffset: number
+  /** Punkte der laufenden `.thr` samt Byte-Offsets (Quelle fuer θ/ρ). */
+  activeIndex: ThrIndexedPoints | null
   /** Playlist-Wiedergabe (leer = keine aktive Playlist). */
   playlistActive: boolean
   playlistName: string
   playlistItems: string[]
   playlistIndex: number
   playlistLast: string
+  /** Aus der Playlist-Datei gelesene Wiedergabe-Optionen. */
+  playlistShuffle: boolean
+  playlistLoop: boolean
 }
 
 const STATUS_IDLE = 'Idle'
@@ -95,22 +115,58 @@ function sendBuffer(res: ServerResponse, code: number, data: Buffer, contentType
   res.end(data)
 }
 
+/** `on|true|yes|1` / `off|false|no|0` wie die Firmware (unbekannter Wert = null). */
+function parseOnOff(value: string): boolean | null {
+  const text = value.trim().toLowerCase()
+  if (text === 'on' || text === 'true' || text === 'yes' || text === '1') return true
+  if (text === 'off' || text === 'false' || text === 'no' || text === '0') return false
+  return null
+}
+
 /**
  * Playlist-Text wie ihn die Firmware liest: eine Zeile pro Muster,
- * `#`-Kommentare und Leerzeilen werden ignoriert, ein fehlender fuehrender
- * `/` wird ergaenzt. Quelle: PlaylistParse.cpp, `clean_line()`.
+ * `#`-Direktiven fuer Wiedergabeoptionen, ein fehlender fuehrender `/` wird
+ * ergaenzt.
+ *
+ * Quelle: original-source/dune-weaver-firmware/FluidNC/src/PlaylistParse.cpp
+ *         (`parse_directive()` und `clean_line()` aus dem Repo
+ *         `dune-weaver-firmware`)
  */
-function parsePlaylistContent(content: string): string[] {
+export function parsePlaylistContent(content: string): {
+  items: string[]
+  shuffle: boolean
+  loop: boolean
+} {
   const items: string[] = []
+  let shuffle = false
+  let loop = false
+
   for (const raw of content.split(/\r?\n/)) {
+    const directive = /^\s*#\s*([a-z_]+)\s*=\s*(\S+)/i.exec(raw)
+    if (directive) {
+      const key = directive[1].toLowerCase()
+      const value = directive[2]
+      const flag = parseOnOff(value)
+      if (key === 'shuffle' && flag !== null) shuffle = flag
+      else if (key === 'repeat' && flag !== null) loop = flag
+      else if (key === 'mode') {
+        if (value.trim().toLowerCase() === 'loop') loop = true
+        else if (value.trim().toLowerCase() === 'single') loop = false
+        else if (flag !== null) loop = flag
+      }
+      // Alle anderen Direktiven (pause, clear, ...) sind reine Playlist-
+      // Einstellungen und haben auf den Mock-Ablauf keinen Einfluss.
+      continue
+    }
+
     const line = raw.split('#')[0].trim()
     if (!line) continue
     items.push(line.startsWith('/') ? line : `/${line}`)
   }
-  return items
+  return { items, shuffle, loop }
 }
 
-function createState(): MockState {
+export function createState(): MockState {
   const state: MockState = {
     patterns: new Map(),
     assets: new Map(),
@@ -134,6 +190,9 @@ function createState(): MockState {
       'LED/BallBgBright': '40',
       'Playlist/Mode': 'sequential',
       'Playlist/Shuffle': '0',
+      // Wie im Prototyp geplant: Crash-Homing gegen den Mittelanschlag.
+      'Sand/HomingMode': 'crash',
+      'Sand/ThetaOffset': '0',
     },
     running: false,
     file: '',
@@ -142,11 +201,20 @@ function createState(): MockState {
     paused: false,
     pausedAtMs: 0,
     feed: 500,
+    manualTheta: 0,
+    manualRho: 0,
+    lastTheta: 0,
+    lastRho: 0,
+    homingMode: 'crash',
+    thetaOffset: 0,
+    activeIndex: null,
     playlistActive: false,
     playlistName: '',
     playlistItems: [],
     playlistIndex: 0,
     playlistLast: '',
+    playlistShuffle: false,
+    playlistLoop: false,
   }
 
   // Ein Beispielmuster, damit die Bibliothek nie leer ist.
@@ -155,7 +223,14 @@ function createState(): MockState {
     content: '# Beispielmuster\n0.00000 0.00000\n0.00000 0.50000\n3.14159 0.50000\n',
     size: 74,
   })
-  state.playlists.set('demo.txt', { filename: 'demo.txt', items: ['/patterns/beispiel.thr'] })
+  const demoPlaylist = '# repeat=off\n# shuffle=off\n/patterns/beispiel.thr\n'
+  state.playlists.set('demo.txt', {
+    filename: 'demo.txt',
+    content: demoPlaylist,
+    items: parsePlaylistContent(demoPlaylist).items,
+    shuffle: false,
+    loop: false,
+  })
 
   // Ein paar Muster mit unterschiedlicher Form, damit die Vorschauen im
   // Mock etwas zeigen (Spirale, Stern, Lissajous, Raster).
@@ -274,8 +349,34 @@ function sendText(res: ServerResponse, code: number, text: string) {
   res.end(text)
 }
 
+/** Winkel auf [0, 2pi) wie die Firmware (die `.thr` zaehlt kumuliert). */
+function normalizeAngle(theta: number): number {
+  const full = Math.PI * 2
+  return ((theta % full) + full) % full
+}
+
+/**
+ * Kugelposition zum Byte-Fortschritt aus der echten `.thr`-Datei.
+ *
+ * Frueher wurde hier eine erfundene Spirale (`progress * 40pi`) gemeldet. Die
+ * App gleicht die Meldung aber mit den Punkten der Datei ab; dabei sprang die
+ * Kugel, weil beide Quellen nichts miteinander zu tun hatten. Jetzt liest der
+ * Mock dieselbe Datei und rechnet den Fortschritt ueber die Byte-Offsets in
+ * einen Punktindex um - wie `SandStatus.cpp` es in der Firmware tut.
+ */
+function positionAt(state: MockState, progress: number): { theta: number; rho: number } {
+  const index = state.activeIndex
+  if (index && index.points.length > 0) {
+    const point = thrPointAt(index.points, pointIndexForProgress(index, progress))
+    return { theta: normalizeAngle(point.theta), rho: Math.max(0, Math.min(1, point.rho)) }
+  }
+  // Unbekannte Datei: wenigstens eine gleichmaessige Bewegung, statt dass die
+  // Kugel auf der Stelle steht.
+  return { theta: normalizeAngle(progress * Math.PI * 2), rho: progress }
+}
+
 /** Status-JSON im Format aus docs/PROJEKT.md, Abschnitt 2.3. */
-function buildStatus(state: MockState) {
+export function buildStatus(state: MockState) {
   // Waehrend einer Pause zhlt die Zeit nicht weiter - sonst wuerde die App
   // nach dem Weiterlaufen einen Sprung im Fortschritt sehen.
   const nowMs = state.paused && state.pausedAtMs > 0 ? state.pausedAtMs : Date.now()
@@ -288,7 +389,19 @@ function buildStatus(state: MockState) {
     progress = 0
   }
 
+  const position = positionAt(state, progress)
+  // Nur im Lauf aktualisieren: im Leerlauf wuerde der Fallback (0/0) die
+  // gemerkte letzte Position ueberschreiben und beim naechsten Stop die Kugel
+  // ins Zentrum springen lassen.
+  if (state.running) {
+    state.lastTheta = position.theta
+    state.lastRho = position.rho
+  }
   const elapsedMs = state.running ? Math.max(0, nowMs - state.startedMs) : 0
+  // Der Mock simuliert die beiden Potis nicht als ADC-Werte, sondern nur als
+  // sichtbare Wirkung im Status (Feed-Override). So laesst sich die
+  // Poti-Beobachtung im Testbereich auch ohne Board ausprobieren.
+  const potiWave = (Math.sin(Date.now() / 1400) + 1) / 2
   const uptime = Math.floor(process.uptime())
   const ledEffect = state.settings['LED/Effect'] ?? 'rainbow'
   const ledBrightness = Number(state.settings['LED/Brightness'] ?? 40)
@@ -307,10 +420,10 @@ function buildStatus(state: MockState) {
     // Wie die echte Firmware (Report.cpp, state_name()): Hold mit Detailbit.
     state: machineState,
     kinematics: 'ThetaRho',
-    theta: progress * Math.PI * 40,
-    rho: progress,
+    theta: state.running ? position.theta : state.manualTheta,
+    rho: state.running ? position.rho : state.manualRho,
     feed: state.feed,
-    feed_override: 100,
+    feed_override: Math.round(96 + potiWave * 8),
     running: state.running,
     file: state.running ? `/sd${state.file}` : '',
     progress: state.running ? progress : 0,
@@ -348,12 +461,42 @@ function buildStatus(state: MockState) {
   }
 }
 
+/** Letzte gemeldete Kugelposition als Leerlauf-Position uebernehmen. */
+function rememberLastPosition(state: MockState): void {
+  state.manualTheta = state.lastTheta
+  state.manualRho = state.lastRho
+}
+
+/** Musterreihenfolge mischen, wie die Firmware es pro Shuffle-Pass tut. */
+function shuffled(items: string[]): string[] {
+  const result = [...items]
+  for (let index = result.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1))
+    const swap = result[index]
+    result[index] = result[other]
+    result[other] = swap
+  }
+  return result
+}
+
 /** Aktuelles Muster beenden und ggf. das naechste Playlist-Element starten. */
 function finishCurrentItem(state: MockState) {
+  rememberLastPosition(state)
+
   if (state.playlistActive && state.playlistIndex + 1 < state.playlistItems.length) {
     state.playlistLast = baseName(state.file)
     state.playlistIndex += 1
     startRun(state, state.playlistItems[state.playlistIndex])
+    return
+  }
+
+  // Endlos: statt anzuhalten beginnt die Playlist von vorn. Bei Shuffle wird
+  // fuer jede Runde neu gemischt (wie `$Playlist/Shuffle` in der Firmware).
+  if (state.playlistActive && state.playlistLoop && state.playlistItems.length > 0) {
+    state.playlistLast = baseName(state.file)
+    state.playlistIndex = 0
+    if (state.playlistShuffle) state.playlistItems = shuffled(state.playlistItems)
+    startRun(state, state.playlistItems[0])
     return
   }
 
@@ -369,19 +512,32 @@ function finishCurrentItem(state: MockState) {
   state.paused = false
   state.pausedAtMs = 0
   state.file = ''
+  state.activeIndex = null
 }
 
-function startRun(state: MockState, path: string) {
+export function startRun(state: MockState, path: string) {
   state.running = true
   state.paused = false
   state.pausedAtMs = 0
   state.file = path.startsWith('/') ? path : `/${path}`
   state.startedMs = Date.now()
-  state.durationMs = 15000
+
+  // Laufzeit aus der Datei statt aus einer festen 15 s: der Mock rechnet
+  // einen Punkt bei 500 mm/min mit etwa 120 ms (Zeitraffer fuer die Entwicklung).
+  // So laufen lange Muster spuerbar laenger, und die Feedrate wirkt sich aus.
+  const pattern = state.patterns.get(state.file)
+  state.activeIndex = pattern ? parseThrIndexed(pattern.content) : null
+  const start = positionAt(state, 0)
+  state.lastTheta = start.theta
+  state.lastRho = start.rho
+  const count = state.activeIndex?.points.length ?? 0
+  const perPointMs = 120 * (500 / Math.max(50, state.feed))
+  state.durationMs =
+    count > 0 ? Math.max(10000, Math.min(600000, Math.round(count * perPointMs))) : 15000
 }
 
 /** Playlist per Namen starten (mit oder ohne ".txt"). */
-function startPlaylist(state: MockState, name: string): boolean {
+export function startPlaylist(state: MockState, name: string): boolean {
   const wanted = name.trim()
   if (!wanted) return false
 
@@ -397,7 +553,9 @@ function startPlaylist(state: MockState, name: string): boolean {
 
   state.playlistActive = true
   state.playlistName = withoutExtension(playlist.filename)
-  state.playlistItems = [...playlist.items]
+  state.playlistShuffle = playlist.shuffle
+  state.playlistLoop = playlist.loop
+  state.playlistItems = playlist.shuffle ? shuffled(playlist.items) : [...playlist.items]
   state.playlistIndex = 0
   state.playlistLast = ''
   startRun(state, state.playlistItems[0])
@@ -410,30 +568,46 @@ function startSingle(state: MockState, path: string) {
   state.playlistName = ''
   state.playlistItems = []
   state.playlistIndex = 0
+  state.playlistShuffle = false
+  state.playlistLoop = false
   startRun(state, path)
 }
 
 /** Naechstes Playlist-Element oder kompletter Stop. */
 function skipPlaylist(state: MockState) {
-  if (state.playlistActive && state.playlistIndex + 1 < state.playlistItems.length) {
-    state.playlistLast = baseName(state.file)
+  if (!state.playlistActive) {
+    stopAll(state)
+    return
+  }
+  state.playlistLast = baseName(state.file)
+  if (state.playlistIndex + 1 < state.playlistItems.length) {
     state.playlistIndex += 1
     startRun(state, state.playlistItems[state.playlistIndex])
+    return
+  }
+  if (state.playlistLoop) {
+    state.playlistIndex = 0
+    if (state.playlistShuffle) state.playlistItems = shuffled(state.playlistItems)
+    startRun(state, state.playlistItems[0])
     return
   }
   stopAll(state)
 }
 
-function stopAll(state: MockState) {
+export function stopAll(state: MockState) {
+  rememberLastPosition(state)
   state.running = false
   state.paused = false
   state.pausedAtMs = 0
   state.file = ''
+  state.activeIndex = null
   state.playlistActive = false
   state.playlistName = ''
   state.playlistItems = []
   state.playlistIndex = 0
   state.playlistLast = ''
+  state.playlistShuffle = false
+  state.playlistLoop = false
 }
 
 /** Effekt-IDs der Firmware (nur fuer die Mock-Validierung der Hooks). */
@@ -498,6 +672,64 @@ function createHandler() {
       return
     }
 
+    // Diagnose-Routen laut docs/firmware/API.md. Der Mock liefert nur
+    // plausible Beispieltexte; echte Crash-Daten gibt es nur vom Board.
+    if (route === '/sand_bootlog') {
+      sendText(
+        res,
+        200,
+        [
+          'Sandtisch-Mock: Boot-Log (kein echtes Board).',
+          `HomingMode=${state.settings['Sand/HomingMode']}`,
+          `ThetaOffset=${state.settings['Sand/ThetaOffset']}`,
+          `Feed=${state.feed}`,
+          'startup: ok',
+        ].join('\n') + '\n',
+      )
+      return
+    }
+
+    if (route === '/sand_log') {
+      sendText(
+        res,
+        200,
+        [
+          `[+${Math.floor(process.uptime())}] mock: status ok`,
+          `[+${Math.floor(process.uptime())}] mock: sd ok`,
+          `[+${Math.floor(process.uptime())}] mock: state ${state.running ? 'Run' : 'Idle'}`,
+        ].join('\n') + '\n',
+      )
+      return
+    }
+
+    if (route === '/sand_coredump') {
+      sendJson(res, 200, { present: false })
+      return
+    }
+
+    if (route === '/sand_time') {
+      sendJson(res, 200, {
+        epoch: Math.floor(Date.now() / 1000),
+        synced: true,
+        local: new Date().toISOString(),
+        tz: 'CET-1CEST',
+      })
+      return
+    }
+
+    // Absolute Position (nur Leerlauf in der Firmware). Der Mock merkt sich
+    // die Werte, damit /sand_status sie im Testbereich anzeigen kann.
+    if (route === '/sand_goto') {
+      const theta = Number(url.searchParams.get('theta'))
+      const rho = Number(url.searchParams.get('rho'))
+      if (url.searchParams.has('theta') && Number.isFinite(theta)) state.manualTheta = theta
+      if (url.searchParams.has('rho') && Number.isFinite(rho)) {
+        state.manualRho = Math.min(1, Math.max(0, rho))
+      }
+      sendText(res, 200, 'ok')
+      return
+    }
+
     // Datei-Handler der Firmware: `GET /sd/<pfad>` liefert den Inhalt
     // (z. B. `/sd/patterns/beispiel.thr`). Quelle: API.md, "Fetch a file".
     if (route.startsWith('/sd/')) {
@@ -527,7 +759,9 @@ function createHandler() {
           sendText(res, 404, 'not found')
           return
         }
-        sendText(res, 200, playlist.items.join('\n') + '\n')
+        // Originaltext zurueckgeben: die App liest daraus shuffle/repeat/pause
+        // wieder, wenn sie die Playlist zum Bearbeiten oeffnet.
+        sendText(res, 200, playlist.content)
         return
       }
 
@@ -630,6 +864,45 @@ function createHandler() {
         return
       }
 
+      // Freigabe nach Alarm: der Mock kennt keinen Alarm, nimmt das Kommando
+      // aber wie die Firmware ohne Aenderung an.
+      if (plain === '$X' || plain === '$Sand/Unlock') {
+        sendText(res, 200, 'ok')
+        return
+      }
+
+      const homingMode = /^\$Sand\/HomingMode=(crash|sensor)$/.exec(plain)
+      if (homingMode) {
+        state.homingMode = homingMode[1]
+        state.settings['Sand/HomingMode'] = homingMode[1]
+        sendText(res, 200, 'ok')
+        return
+      }
+
+      const thetaOffset = /^\$Sand\/ThetaOffset=(-?\d+)$/.exec(plain)
+      if (thetaOffset) {
+        state.thetaOffset = Number(thetaOffset[1])
+        state.settings['Sand/ThetaOffset'] = thetaOffset[1]
+        sendText(res, 200, 'ok')
+        return
+      }
+
+      // Jog im Testbereich: X = theta-Motor, Y = rho-Motor (Motor-mm). Der
+      // Mock rechnet das nur approx. auf die angezeigten Achswerte um.
+      const jog = /^\$J=G9[01]\s+(.*)$/.exec(plain)
+      if (jog) {
+        for (const token of jog[1].split(/\s+/)) {
+          const axis = /^([XY])(-?[\d.]+)$/.exec(token)
+          if (!axis) continue
+          const value = Number(axis[2])
+          if (!Number.isFinite(value)) continue
+          if (axis[1] === 'X') state.manualTheta += value / 100
+          else state.manualRho = Math.min(1, Math.max(0, state.manualRho + value / 1000))
+        }
+        sendText(res, 200, 'ok')
+        return
+      }
+
       const playlistRun = /^\$Playlist\/Run=(.+)$/.exec(plain)
       if (playlistRun) {
         if (!startPlaylist(state, playlistRun[1])) {
@@ -668,9 +941,14 @@ function createHandler() {
 
           if (target.startsWith('/playlists/')) {
             const filename = baseName(target)
+            const content = part.data.toString('utf8')
+            const parsed = parsePlaylistContent(content)
             state.playlists.set(filename, {
               filename,
-              items: parsePlaylistContent(part.data.toString('utf8')),
+              content,
+              items: parsed.items,
+              shuffle: parsed.shuffle,
+              loop: parsed.loop,
             })
             continue
           }

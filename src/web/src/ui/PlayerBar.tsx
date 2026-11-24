@@ -34,6 +34,21 @@ function formatSeconds(total: number): string {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
 
+/**
+ * Gesamtlaufzeit aus den **rohen** Werten einer Statusabfrage schätzen.
+ *
+ * Frueher wurde hier der geglaettete Fortschritt aus `useSmoothProgress`
+ * benutzt. Der wird alle 100 ms neu berechnet, `elapsed` kommt aber nur einmal
+ * pro Sekunde aus der Firmware. Die Division liess die angezeigte Zeit dadurch
+ * mehrmals pro Sekunde springen. Beide Werte stammen jetzt aus demselben
+ * Sample und die Zahl aendert sich nur mit dem naechsten Status (1 Hz).
+ */
+export function estimateTotalSeconds(status: SandStatus | null): number {
+  if (!status || status.progress <= 0 || status.elapsed <= 0) return 0
+  const fraction = Math.max(0, Math.min(1, status.progress))
+  return status.elapsed / fraction
+}
+
 export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -47,7 +62,7 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
   // Weicher Fortschritt (zwischen den Abfragen hochgerechnet).
   const progress = useSmoothProgress(status)
   const elapsed = status?.elapsed ?? 0
-  const total = progress > 0.5 ? elapsed / (progress / 100) : 0
+  const total = estimateTotalSeconds(status)
   const nextName = playlist?.active ? displayName(playlist.next) : ''
 
   const subtitle = error

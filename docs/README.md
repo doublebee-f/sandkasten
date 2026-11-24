@@ -4,21 +4,25 @@ Einstieg für Mensch und KI: aktueller Stand, verbindliche Quellen und Links zu 
 einzelnen Themen. Die frühere Monografie `docs/PROJEKT.md` wurde aufgeteilt und
 enthält nur noch einen Verweis hierher.
 
-## Aktueller Stand (2026-11-20)
+## Aktueller Stand (2026-11-23)
 
 - **Architektur fest:** Option A — ein ESP32 (MKS-DLC32 V2.1) mit FluidNC-Fork;
   kein Raspberry Pi, kein zweiter ESP32, kein WLED.
 - **Firmware:** baut und läuft auf dem Test-ESP32; die ADC-Erweiterung für die
-  beiden Potis ist implementiert. Mechanikwerte in `config.yaml` sind noch
-  Platzhalter (`TODO MECHANIK`).
+  beiden Potis ist in der Produktiv-Config aktiv (mV-Startwerte 0/3100).
+  Mechanikwerte in `config.yaml` sind noch Platzhalter (`TODO MECHANIK`).
 - **Client:** Musterstudio (22 Formen), Musterbibliothek, Player, Playlists mit
-  Einstellungen pro Datei, LED-Editor. Erreichbar per `sandtisch.local`; nur OTA bleibt offen.
-- **Entschieden:** Achs-Benennung, mDNS-Standard, Timeouts/Backoff, kein
-  API-Passwort, GPL-3.0, SD 16/32 GB FAT32, TMC2209 1/16, LED-Versorgung,
-  Signalfestlegung und Poti-Eingänge (siehe `config.yaml`).
-- **Noch offen (5):** Homing/Endschalter, Not-Aus, Verfahrwege,
-  Sicherheitskonzept und Abnahme. Schaltpläne und der Test am echten Tisch
-  stehen aus. Details in `entscheidungen.md`.
+  Einstellungen pro Datei, LED-Editor und ein umfangreicher Hardware-Testbereich
+  in den Einstellungen. Als Build auf der SD, erreichbar per
+  `http://192.168.0.1/app/` im Standalone-AP.
+- **Entschieden:** Achs-Benennung, Timeouts/Backoff, kein API-Passwort in der
+  App (nur Mock und direkte URL), GPL-3.0, SD 16/32 GB FAT32, TMC2209 1/16,
+  LED-Versorgung, Signalfestlegung, Poti-Eingänge, Crash-Homing, Netzschalter
+  als Not-Aus-Übergang, Standalone-AP und der Testumfang für den Prototyp
+  (siehe `entscheidungen.md`).
+- **Noch offen (3):** Verfahrwege/Anschläge, endgültiger Not-Aus (Pilztaster)
+  und Abnahmekriterien. Schaltpläne und der Test am echten Tisch stehen aus.
+  Ablauf: `testablauf.md`.
 
 ## Verbindliche Quellen
 
@@ -40,6 +44,7 @@ Schreibtisch-Aufbau da; für den Tisch gilt immer `config.yaml`.
 | `hardware.md` | Komponenten, Pin-Abgleich, Mechanik, LEDs, SD, Potis, Strom, offene Hardware-Punkte |
 | `software.md` | Firmware-Build und -Config, HTTP-Vertrag, Web-App, Aufbau und offene Client-Punkte |
 | `sicherheit.md` | Not-Aus, Homing, Abnahmekriterien, Sicherheitsgrundsätze |
+| `testablauf.md` | Schritt-für-Schritt-Test am Prototyp, Hardware-Checkliste, Protokoll |
 | `entscheidungen.md` | Festgelegtes, offene Punkte, Entscheidungsprotokoll |
 | `quellen.md` | Quellenverzeichnis inkl. Lizenz- und Formularhinweisen |
 | `firmware/` | Firmware-Dokus: API, Befehle, Portierung, Coding Style |

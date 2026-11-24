@@ -86,6 +86,16 @@ export interface TimeStatus {
   tz: string
 }
 
+/** Antwort von `GET /sand_coredump` (nur Diagnose, siehe API.md). */
+export interface CoredumpInfo {
+  present: boolean
+  task?: string
+  pc?: string
+  backtrace?: string[]
+  bt_corrupted?: boolean
+  elf_sha256?: string
+}
+
 export interface SandStatus {
   state: TableState
   kinematics: string

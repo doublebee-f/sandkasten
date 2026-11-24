@@ -16,15 +16,27 @@
 // `/sand_status` und wird zwischen den Abfragen weich nachgezogen, statt aus
 // einer erfundenen Uhr. Das Hohenfeld ist neutralgrau (unser dunkles UI) und
 // wird nur dort veraendert, wo die Kugel wirklich Sand verdraengt.
+//
+// Erweitert (Eigenentwicklung): Die Firmware meldet den Fortschritt in
+// Datei-Bytes, nicht in Punkten.
+// Quelle: original-source/dune-weaver-firmware/FluidNC/src/SandStatus.cpp
+//         (`executed_percent()`)
+// Deshalb rechnen wir ihn über die Byte-Offsets des gecachten `.thr` in einen
+// Punktindex um. Die Kugel selbst sitzt bevorzugt bei der gemeldeten θ/ρ-
+// Position; der Fortschritt bestimmt nur, wie weit die Furche gepflügt ist.
+// Mit eingeschaltetem Debug-Marker lassen sich beide Positionen am echten
+// Tisch direkt vergleichen.
 
 import { useEffect, useRef, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import { useSandStyle } from '../hooks/useSandStyle'
-import { getPatternPoints, loadPatternPoints, subscribeThumbnails, thumbnailKey } from '../pattern/thumbnails'
-import type { ThrPolarPoint } from '../pattern/thrPreview'
+import { getPatternIndex, loadPatternIndex, subscribeThumbnails, thumbnailKey } from '../pattern/thumbnails'
+import type { ThrIndexedPoints, ThrPolarPoint } from '../pattern/thrPreview'
+import { nearestThrIndex, pointIndexForProgress } from '../pattern/thrPreview'
 import {
   ballPixelRadius,
   createSandField,
+  drawPositionDebug,
   drawSteelBall,
   fieldResolution,
   livePlowRadius,
@@ -52,6 +64,8 @@ interface SandBedProps {
   client?: TableClient
   /** Fortschritt 0..1 (aus /sand_status, von useSmoothProgress geglaettet). */
   progress?: number | null
+  /** Gemeldete und abgeleitete Kugelposition zum Kalibrieren anzeigen. */
+  debug?: boolean
 }
 
 /** Notbremse gegen unbegrenztes Wachstum der Ersatzspur. */
@@ -82,6 +96,7 @@ export function SandBed({
   filename = null,
   client,
   progress = null,
+  debug = false,
 }: SandBedProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -92,6 +107,8 @@ export function SandBed({
   const gridRef = useRef<HTMLCanvasElement | null>(null)
   /** Wiederverwendeter RGBA-Puffer fuer `renderSandField`. */
   const pixelsRef = useRef<Uint8ClampedArray | null>(null)
+  /** Wiederverwendetes ImageData: im hohen Modus waere ein Neues pro Frame 4 MB Muell. */
+  const imageRef = useRef<ImageData | null>(null)
   /** Wurde das Hohenfeld seit dem letzten Bild veraendert? */
   const dirtyRef = useRef(true)
   /** Bis zu welchem Punktindex ist die Spur gepfluegt? */
@@ -114,7 +131,9 @@ export function SandBed({
   const sandStyleRef = useRef(sandStyle)
 
   const [size, setSize] = useState(0)
-  const [points, setPoints] = useState<ThrPolarPoint[]>([])
+  /** Musterdatei mit Byte-Offsets; daraus leiten sich die Punkte ab. */
+  const [patternIndex, setPatternIndex] = useState<ThrIndexedPoints | null>(null)
+  const points = patternIndex?.points ?? []
   const [trail, setTrail] = useState<ThrPolarPoint[]>([])
   /**
    * Muster und Fortschritt, die das Bett zeigt.
@@ -193,19 +212,19 @@ export function SandBed({
 
     // Eine Playlist oder ein Clear-Muster hat keine `.thr`-Datei.
     if (!client || !displayFile || !/\.thr$/i.test(displayFile)) {
-      setPoints([])
+      setPatternIndex(null)
       return
     }
 
-    setPoints([])
+    setPatternIndex(null)
     let cancelled = false
-    void loadPatternPoints(client, displayFile)
+    void loadPatternIndex(client, displayFile)
       .then((loaded) => {
-        if (!cancelled) setPoints(loaded)
+        if (!cancelled) setPatternIndex(loaded)
       })
       .catch(() => {
         // Datei fehlt oder ist unlesbar: Ersatzspur aus dem Status zeigen.
-        if (!cancelled) setPoints([])
+        if (!cancelled) setPatternIndex(null)
       })
     return () => {
       cancelled = true
@@ -220,9 +239,9 @@ export function SandBed({
     if (!displayFile) return
     const key = thumbnailKey(displayFile)
     return subscribeThumbnails(() => {
-      const cached = getPatternPoints(key)
+      const cached = getPatternIndex(key)
       if (!cached) return
-      setPoints((current) => (current === cached ? current : cached))
+      setPatternIndex((current) => (current === cached ? current : cached))
     })
   }, [displayFile])
 
@@ -282,8 +301,11 @@ export function SandBed({
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    // Hohenfeld-Aufloesung folgt der Canvas-Groesse.
-    const n = fieldResolution(pixel)
+    // Hohenfeld-Aufloesung folgt der Canvas-Groesse. Der Qualitaets-Schalter
+    // in der Sand-Optik erlaubt bewusst die gleiche Ueberabtastung wie in der
+    // statischen Vorschau (mit entsprechend hoeherem Frame-Aufwand).
+    const highQuality = sandStyle.highResolution
+    const n = fieldResolution(pixel, highQuality)
     let field = fieldRef.current
     let reset = false
     // Ein Regler wurde bewegt: die bisherige Furche gehoert zur alten Optik
@@ -300,6 +322,7 @@ export function SandBed({
       grid.height = n
       gridRef.current = grid
       pixelsRef.current = null
+      imageRef.current = null
       reset = true
     }
 
@@ -350,23 +373,38 @@ export function SandBed({
     const gridCtx = grid.getContext('2d')
     if (!gridCtx) return
 
-    const hasStatusPoint =
-      typeof theta === 'number' &&
-      typeof rho === 'number' &&
-      Number.isFinite(theta) &&
-      Number.isFinite(rho)
+    const statusTheta = typeof theta === 'number' && Number.isFinite(theta) ? theta : null
+    const statusRho = typeof rho === 'number' && Number.isFinite(rho) ? rho : null
+    const statusPoint =
+      statusTheta !== null && statusRho !== null
+        ? { theta: statusTheta, rho: statusRho }
+        : null
 
     /** Ein Bild zeichnen: Relief aktualisieren, Sand und Kugel malen. */
     const draw = () => {
-      const last = active.length - 1
-      const targetIndex =
-        mode === 'points' && last > 0
-          ? Math.max(0, Math.min(last, shownRef.current * last))
-          : Math.max(0, last)
+      const patternLast = points.length - 1
+      // Fortschritt ist byte-basiert: über die Offset-Tabelle in einen
+      // Punktindex umrechnen statt 0..1 mit der Punktzahl zu multiplizieren.
+      const progressIndex =
+        mode === 'points' && patternIndex && patternLast > 0
+          ? pointIndexForProgress(patternIndex, shownRef.current)
+          : Math.max(0, active.length - 1)
+
+      // Die gemeldete θ/ρ-Position ist die Wahrheitsquelle. Sie wird nur in
+      // der Nähe des Fortschritts in der Datei gesucht, damit gleiche Stellen
+      // in verschiedenen Umläufen nicht verwechselt werden.
+      const matchedIndex =
+        mode === 'points' && statusPoint && patternLast > 0
+          ? nearestThrIndex(points, statusPoint.theta, statusPoint.rho, progressIndex)
+          : null
+      const ballIndex = matchedIndex ?? progressIndex
+      // Die Furche darf nicht zurücklaufen, wenn die Statusposition kurz
+      // hinter dem geglätteten Fortschritt liegt.
+      const targetIndex = Math.max(plowedRef.current, ballIndex)
 
       // Spur bis zur aktuellen Kugelposition pfluegen.
       if (active.length > 0 && targetIndex > plowedRef.current + 0.0001) {
-        plowFraction(field, active, plowedRef.current, targetIndex, livePlowRadius(n))
+        plowFraction(field, active, plowedRef.current, targetIndex, livePlowRadius(n, highQuality))
         plowedRef.current = targetIndex
         dirtyRef.current = true
       }
@@ -375,7 +413,13 @@ export function SandBed({
         const buffer = renderSandField(field, pixelsRef.current ?? undefined)
         pixelsRef.current = buffer
         // ImageData kopiert den Puffer; so bleibt der Typ eindeutig (TS 7).
-        const image = new ImageData(n, n)
+        // Das ImageData selbst wird wiederverwendet und nur bei neuer
+        // Feldgroesse ersetzt - sonst entstuende pro Frame ein 4-MB-Objekt.
+        let image = imageRef.current
+        if (!image || image.width !== n || image.height !== n) {
+          image = new ImageData(n, n)
+          imageRef.current = image
+        }
         image.data.set(buffer)
         gridCtx.putImageData(image, 0, 0)
         dirtyRef.current = false
@@ -383,21 +427,25 @@ export function SandBed({
 
       paintSandBed(ctx, grid, pixel)
 
-      // Kugel: bei einer `.thr`-Datei sitzt sie am Ende der gepfluegten Spur.
-      let position: { x: number; y: number } | null = null
-      if (mode === 'points' && active.length > 0) {
-        const point = thrPointAt(active, targetIndex)
-        position = sandPoint(point.theta, point.rho)
-      } else if (active.length > 0) {
-        const point = active[active.length - 1]
-        position = sandPoint(point.theta, point.rho)
-      } else if (hasStatusPoint) {
-        position = sandPoint(theta, rho)
-      }
+      // Abgeleitete Position aus der Musterdatei (Debug und Fallback).
+      const derivedPoint =
+        mode === 'points' && points.length > 0
+          ? thrPointAt(points, ballIndex)
+          : active.length > 0
+            ? active[active.length - 1]
+            : null
+      const derived = derivedPoint ? sandPoint(derivedPoint.theta, derivedPoint.rho) : null
+      const reported = statusPoint ? sandPoint(statusPoint.theta, statusPoint.rho) : null
+
+      // Tischmeldung bevorzugen; weicht sie zu stark ab, bleibt die Datei
+      // maßgeblich (z. B. Clear-Lauf mit alter Datei in der Anzeige).
+      const position =
+        mode === 'points' && matchedIndex === null ? derived ?? reported : reported ?? derived
 
       if (position) {
         drawSteelBall(ctx, position.x * pixel, position.y * pixel, ballPixelRadius(pixel))
       }
+      if (debug) drawPositionDebug(ctx, pixel, reported, derived)
     }
 
     let last = performance.now()
@@ -420,9 +468,10 @@ export function SandBed({
       if (difference < 0.0005) {
         shownRef.current = target
       } else {
-        // Exponentielles Nachziehen: bei 60 fps fluessig, ohne die echte
-        // Tischposition zu verfaelschen.
-        shownRef.current += difference * (1 - Math.exp(-delta / 0.12))
+        // Kurzes exponentielles Nachziehen nur fuer den Sandfortschritt.
+        // `useSmoothProgress` glättet den Status schon; eine zweite, lange
+        // Glättung würde die Spur hinter der echten Kugel herziehen.
+        shownRef.current += difference * (1 - Math.exp(-delta / 0.06))
       }
 
       draw()
@@ -445,7 +494,7 @@ export function SandBed({
         rafRef.current = null
       }
     }
-  }, [size, points, progress, finishedProgress, filename, displayFile, trail, theta, rho, running, held, sandStyle])
+  }, [size, points, patternIndex, progress, finishedProgress, filename, displayFile, trail, theta, rho, running, held, sandStyle, debug])
 
   return (
     <div
