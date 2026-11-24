@@ -208,13 +208,15 @@ Aufteilung: Kopfzeile und gegebenenfalls Fusszeile bleiben stehen, nur der
 Inhalt scrollt. Die Höhe ändert sich beim Tab-Wechsel nicht; Bibliothek und
 Playlists bleiben bewusst breiter als der LED-Editor.
 
-2. **Muster**: zwei Kacheln, **Muster** und **Playlist**. Beide Kacheln öffnen
+2. **Muster**: zwei Kacheln untereinander, **Muster** und **Playlist**, beide mit
+   demselben Symbol und ohne Zusatzinfos. Beide Kacheln öffnen
    einen großen Seitendialog mit fester Kopfzeile und eigener Scrollfläche statt
    eines kleinen Blatts am unteren Rand. Die **Muster**-Kachel zeigt die
    Bibliothek der gespeicherten `.thr`-Dateien (Raster mit Mini-Vorschau,
    Löschen; **+** öffnet das Musterstudio). Das
-   **Musterstudio** (mit Live-Vorschau des aktuellen Standes) läuft ebenfalls
-   über die ganze Höhe: Formen kombinieren, verbinden, am Tischrand
+   **Musterstudio** (mit Live-Vorschau des aktuellen Standes) läuft als
+   gleich breiter Seitendialog über die ganze Höhe: Formen kombinieren,
+   verbinden, am Tischrand
    beschneiden und als `.thr` exportieren. Layerliste und Form-Editor stehen
     **dauerhaft nebeneinander** (kein Wizard mehr): Ein Klick auf einen Layer
     zeigt sofort dessen Form und Parameter, der Export bleibt unten erreichbar.
@@ -239,7 +241,9 @@ Playlists bleiben bewusst breiter als der LED-Editor.
    am Rand geführt (Entscheidung Nr. 25). Dabei steigt die Punktzahl, alle
    Punkte bleiben aber im Tisch.
    Die Kachel **Playlist** öffnet die Playlist-Verwaltung mit Anlegen,
-   Bearbeiten und Löschen. Der Dialog führt in drei Schritten durch
+   Bearbeiten und Löschen. Verwaltung und Editor haben dieselbe Breite und
+   denselben festen, massiven Aufbau wie der LED-Editor (kein Glas-Hintergrund).
+   Der Dialog führt in drei Schritten durch
    **Name → Muster/Reihenfolge → Einstellungen**: Shuffle, Repeat, Pause
    zwischen Mustern, Pause ab Musterstart und Clear-Modus. Die Reihenfolge wird nur noch per Ziehen am Griff geändert;
    für die Tastatur reagiert der Griff auf die Pfeiltasten. Die Pause wird in

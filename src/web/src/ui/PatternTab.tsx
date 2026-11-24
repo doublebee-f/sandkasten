@@ -12,18 +12,15 @@
 // Anlegen sitzt dort oben, damit die Uebersicht ruhig bleibt. Starten passiert
 // im Player ("Was abspielen").
 
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
-import { useMachineSettings } from '../hooks/useMachineSettings'
-import { buildToolpath } from '../pattern/studio/pipeline'
-import { loadStudioState } from '../pattern/studio/state'
 import { CloseIcon } from './CloseIcon'
+import { PatternIcon, PlaylistIcon } from './HubIcons'
 import { PatternLibrarySheet } from './PatternLibrarySheet'
 import { PatternStudio } from './PatternStudio'
 import { PlaylistDialog } from './PlaylistDialog'
 import { PlaylistPanel } from './PlaylistPanel'
-import { SandPreview } from './SandPreview'
 
 interface PatternTabProps {
   client: TableClient
@@ -38,42 +35,14 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
   const [studioOpen, setStudioOpen] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [playlistOpen, setPlaylistOpen] = useState(false)
-  /** Zaehler: nach dem Schliessen des Studios die Vorschau neu lesen. */
-  const [studioVersion, setStudioVersion] = useState(0)
   /** Playlist-Dialog: neu anlegen oder vorhandene bearbeiten. */
   const [dialog, setDialog] = useState<{ mode: 'create' } | { mode: 'edit'; filename: string } | null>(null)
   /** Meldung aus dem Dialog (wird im Playlist-Blatt angezeigt). */
   const [playlistMessage, setPlaylistMessage] = useState<string | null>(null)
-  /** Anzahl gespeicherter Muster/Playlists fuer die Kacheln. */
-  const [counts, setCounts] = useState({ patterns: 0, playlists: 0 })
-
-  // Vorschau des aktuellen Studio-Inhalts (steht im localStorage). Der
-  // Tischradius kommt aus der zentralen Maschineneinstellung, damit eine
-  // Änderung in den Einstellungen die Kachel sofort aktualisiert.
-  const machine = useMachineSettings()
-  const studio = useMemo(() => loadStudioState(), [studioVersion, machine])
-  const toolpath = useMemo(() => buildToolpath({ ...studio, machine }), [studio, machine])
-
-  const pointCount = toolpath.points.length
-
-  useEffect(() => {
-    let cancelled = false
-    Promise.all([client.patterns(), client.playlists()])
-      .then(([patterns, playlists]) => {
-        if (!cancelled) setCounts({ patterns: patterns.length, playlists: playlists.length })
-      })
-      .catch(() => {
-        if (!cancelled) setCounts({ patterns: 0, playlists: 0 })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [client, libraryVersion, studioVersion])
 
   function closeStudio() {
     setStudioOpen(false)
     setLibraryOpen(false)
-    setStudioVersion((value) => value + 1)
     setLibraryVersion((value) => value + 1)
     onChanged()
   }
@@ -90,25 +59,19 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
         <div className="hub-tiles">
           <button type="button" className="hub-tile" onClick={() => setLibraryOpen(true)}>
             <span className="hub-tile__preview" aria-hidden="true">
-              <SandPreview vertices={toolpath.points} maxRadius={machine.maxRadius} />
+              <PatternIcon />
             </span>
             <span className="hub-tile__text">
               <strong>Muster</strong>
-              <small>
-                {counts.patterns} gespeichert · {pointCount.toLocaleString('de-DE')} Punkte
-              </small>
             </span>
           </button>
 
           <button type="button" className="hub-tile" onClick={() => setPlaylistOpen(true)}>
-            <span className="hub-tile__preview hub-tile__preview--icon" aria-hidden="true">
-              ☰
+            <span className="hub-tile__preview" aria-hidden="true">
+              <PlaylistIcon />
             </span>
             <span className="hub-tile__text">
               <strong>Playlist</strong>
-              <small>
-                {counts.playlists} {counts.playlists === 1 ? 'Playlist' : 'Playlists'} gespeichert
-              </small>
             </span>
           </button>
         </div>
@@ -171,27 +134,31 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
       )}
 
       {studioOpen && (
-        <div className="sheet-backdrop" role="presentation" onClick={closeStudio}>
+        <div className="page-modal-backdrop" role="presentation" onClick={closeStudio}>
           <div
-            className="sheet sheet--full sheet--studio"
+            className="page-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Musterstudio"
+            aria-labelledby="studio-dialog-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="sheet__grip" aria-hidden="true" />
-            <div className="sheet__head">
-              <h3>Musterstudio</h3>
+            <header className="page-modal__head">
+              <div>
+                <h2 id="studio-dialog-title">Musterstudio</h2>
+                <p className="page-modal__sub">Formen kombinieren und als .thr speichern.</p>
+              </div>
               <button type="button" className="icon-button" aria-label="Musterstudio schließen" onClick={closeStudio}>
-                ✕
+                <CloseIcon />
               </button>
+            </header>
+            <div className="page-modal__body">
+              <PatternStudio
+                client={client}
+                status={status}
+                onChanged={onChanged}
+                onUploaded={() => setLibraryVersion((value) => value + 1)}
+              />
             </div>
-            <PatternStudio
-              client={client}
-              status={status}
-              onChanged={onChanged}
-              onUploaded={() => setLibraryVersion((value) => value + 1)}
-            />
           </div>
         </div>
       )}

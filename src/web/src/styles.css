@@ -1067,9 +1067,8 @@ code {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.72);
+  background: rgba(0, 0, 0, 0.7);
   padding: 12px;
-  backdrop-filter: blur(3px);
   animation: sheet-fade 0.18s ease-out;
 }
 
@@ -1146,11 +1145,27 @@ code {
   padding: 16px 20px;
 }
 
-/* Schmale Formulare (Playlist-Wizard) zentrieren ihren Inhalt im grossen Dialog. */
+/* Der Playlist-Wizard nutzt dieselbe Breite wie die Playlist-Verwaltung. */
 .page-modal__narrow {
   width: 100%;
-  max-width: 44rem;
+  max-width: none;
   margin: 0 auto;
+}
+
+/* Im grossen Dialog wirken die eingebetteten Panels nicht glasig, sondern
+   so massiv wie der LED-Editor. */
+.page-modal .panel {
+  background: var(--panel-solid);
+  box-shadow: none;
+}
+
+/* Nur der Dialog selbst scrollt - keine verschachtelten Scrollflaechen. */
+.page-modal .studio-workspace {
+  overflow: visible;
+}
+
+.page-modal .studio-preview {
+  max-width: none;
 }
 
 .page-modal__footer {
@@ -1850,11 +1865,11 @@ code {
   gap: 14px;
 }
 
-/* Zwei Kacheln: die Fläche öffnet die Verwaltung, das Plus das Anlegen. */
+/* Zwei Kacheln untereinander: Muster und Playlist gleichen sich im Aufbau. */
 .hub-tiles {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 
 .hub-tile {
@@ -1898,7 +1913,12 @@ code {
   border-radius: 50%;
   background: #1a1a1a;
   font-size: 1.5rem;
-  color: var(--dim);
+  color: var(--muted);
+}
+
+.hub-tile__preview svg {
+  height: 1.75rem;
+  width: 1.75rem;
 }
 
 .hub-tile__text {
@@ -2864,15 +2884,6 @@ code {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-/* Musterstudio als Assistent: Vorschau oben fixiert, Schritt scrollbar,
-   Navigation unten. So bleibt die Vorschau auf dem Handy gross und die
-   Bedienfelder brauchen nicht mit ihr um Platz zu konkurrieren. */
-.sheet--studio {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
 .studio--wizard {
   display: flex;
   min-height: 0;

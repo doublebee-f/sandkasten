@@ -72,8 +72,12 @@ describe('Muster-Tab', () => {
     // Die Kacheln oeffnen die Verwaltung; das Plus sitzt im jeweiligen Dialog
     // und ist deshalb im geschlossenen Zustand noch nicht im HTML.
     expect(html.match(/class="hub-tile"/g)).toHaveLength(2)
+    expect(html.match(/class="hub-tile__preview"/g)).toHaveLength(2)
     expect(html).toContain('>Muster<')
     expect(html).toContain('>Playlist<')
+    // Nur die Titel, keine Zaehler- oder Punktzahlen auf den Kacheln.
+    expect(html).not.toContain('gespeichert')
+    expect(html).not.toContain('Punkte')
   })
 
   it('listet die Playlists und bietet das Anlegen an', () => {
