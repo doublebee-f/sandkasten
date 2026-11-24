@@ -28,9 +28,10 @@
 //     UND Live-Sandbett. Der Abstand zwischen zwei `.thr`-Punkten wird dabei in
 //     kleine Winkelschritte zerlegt, sonst entstehen im Livebett Sehnen statt
 //     der echten Armboegen.
-//   - `nearestThrIndex()` sucht die zur gemeldeten Kugelposition passende
-//     Stelle in der Datei. So kann das Livebett die echten theta/rho-Werte des
-//     Tisches nutzen statt nur dem geglaetteten Fortschritt zu vertrauen.
+//   - `thrIndexForStatus()` sucht die zur gemeldeten Kugelposition passende
+//     Stelle in der Datei - auch zwischen zwei Samples. Das Livebett nutzt
+//     theta/rho dadurch als weiche Korrektur des Fortschritts, nicht als
+//     zweite, von der Furche getrennte Position.
 
 import type { Vertex } from './geometry'
 
@@ -300,14 +301,21 @@ export function interpolateThrRange(
 }
 
 /**
- * Index in der Punktliste, der am dichtesten an der gemeldeten Kugelposition
- * liegt. Die Suche bleibt um einen Fortschritts-Hint herum, damit aehnliche
- * Positionen in verschiedenen Umlaeufen nicht verwechselt werden.
+ * Gebrochener Index in der Punktliste, der am dichtesten an der gemeldeten
+ * Kugelposition liegt.
  *
- * `theta` aus `/sand_status` liegt in [0, 2pi), die Datei dagegen zaehlt
- * kumuliert. Verglichen wird deshalb ueber `sin/cos`, also modulo 2pi.
+ * Die Suche bleibt um einen Fortschritts-Hint herum, damit aehnliche Positionen
+ * in verschiedenen Umlaeufen nicht verwechselt werden. `theta` aus
+ * `/sand_status` liegt in [0, 2pi), die Datei zaehlt kumuliert. Verglichen wird
+ * deshalb ueber `sin/cos`, also modulo 2pi.
+ *
+ * Eigenentwicklung: Die grobe Suche liefert nur einen gespeicherten Punkt.
+ * Frueher sprang die Live-Kugel zu diesem Sample, waehrend die Furche auf dem
+ * geglaetteten Fortschritt weiterlief. Jetzt wird das Ergebnis auf demselben
+ * Polarkurve-Abschnitt verfeinert, den auch `plowFraction()` zeichnet. Die
+ * Kugel sitzt damit auch zwischen zwei Samples exakt auf der Spur.
  */
-export function nearestThrIndex(
+export function thrIndexForStatus(
   points: ThrPolarPoint[],
   theta: number,
   rho: number,
@@ -319,21 +327,22 @@ export function nearestThrIndex(
   const center = Math.max(0, Math.min(last, Math.round(hint)))
   const from = Math.max(0, center - window)
   const to = Math.min(last, center + window)
+  const ballRho = Math.max(0, Math.min(1, rho))
+  const ballX = Math.sin(theta) * ballRho
+  const ballY = -Math.cos(theta) * ballRho
 
-  const ballX = Math.sin(theta) * rho
-  const ballY = -Math.cos(theta) * rho
+  /** Abstand eines Polarpunkts zur gemeldeten Kugelposition. */
+  const distanceOf = (point: ThrPolarPoint): number =>
+    Math.hypot(Math.sin(point.theta) * point.rho - ballX, -Math.cos(point.theta) * point.rho - ballY)
+
+  // Grob suchen: bei dichten Mustern gewinnt bei gleichem Abstand der Punkt
+  // nahe am Fortschritt, nicht eine identische Stelle aus einem frueheren Lauf.
   let bestIndex: number | null = null
   let bestDistance = Number.POSITIVE_INFINITY
   let bestHintDistance = Number.POSITIVE_INFINITY
-
   for (let index = from; index <= to; index++) {
-    const point = points[index]
-    const x = Math.sin(point.theta) * point.rho
-    const y = -Math.cos(point.theta) * point.rho
-    const distance = Math.hypot(x - ballX, y - ballY)
+    const distance = distanceOf(points[index])
     const hintDistance = Math.abs(index - center)
-    // Bei dichten Mustern liegt dieselbe Stelle oft in mehreren Umläufen.
-    // Dann gewinnt der Punkt, der am dichtesten am Fortschritt liegt.
     if (
       distance < bestDistance - 1e-6 ||
       (Math.abs(distance - bestDistance) <= 1e-6 && hintDistance < bestHintDistance)
@@ -343,10 +352,60 @@ export function nearestThrIndex(
       bestIndex = index
     }
   }
+  if (bestIndex === null) return null
+
+  // Fein suchen: zwei Samples zu beiden Seiten reichen, denn der naechste
+  // gespeicherte Punkt kann hoechstens einen Sample daneben liegen.
+  const refineFrom = Math.max(from, bestIndex - 1)
+  const refineTo = Math.min(to, bestIndex + 1)
+  let bestFraction = bestIndex
+  for (let value = refineFrom; value <= refineTo + 1e-9; value += 0.02) {
+    const index = Math.min(value, refineTo)
+    const distance = distanceOf(thrPointAt(points, index))
+    if (distance < bestDistance - 1e-6) {
+      bestDistance = distance
+      bestFraction = index
+    }
+  }
 
   // Ein zu grosser Abstand bedeutet: Status und Datei passen nicht zusammen
   // (z. B. Clear-Lauf oder falsche Datei). Dann lieber dem Fortschritt trauen.
-  return bestDistance <= 0.08 ? bestIndex : null
+  return bestDistance <= 0.08 ? bestFraction : null
+}
+
+/**
+ * Korrekturversatz zwischen byte-basiertem Fortschritt und der gemeldeten
+ * Kugelposition. Der Versatz wird weich ubernommen, damit eine einzelne
+ * quantisierte Statusmeldung die Kugel nicht verschiebt. Passt die Meldung
+ * nicht zur Datei, klingt ein bisheriger Versatz ab.
+ */
+export function statusIndexOffset(
+  points: ThrPolarPoint[],
+  theta: number,
+  rho: number,
+  hint: number,
+  previousOffset = 0,
+  window = 1000,
+): number {
+  const match = thrIndexForStatus(points, theta, rho, hint, window)
+  if (match === null) return previousOffset * 0.5
+  // Ein Sprung ueber mehrere Umlaeufe ist kein Messfehler, sondern eine falsch
+  // zugeordnete Position. Die Korrektur bleibt deshalb klein.
+  const limit = Math.max(20, points.length * 0.02)
+  const offset = Math.max(-limit, Math.min(limit, match - hint))
+  return previousOffset * 0.4 + offset * 0.6
+}
+
+/** Ganzzahliger Index wie bisher (z. B. fuer Debug-Anzeigen und alte Aufrufer). */
+export function nearestThrIndex(
+  points: ThrPolarPoint[],
+  theta: number,
+  rho: number,
+  hint: number,
+  window = 1000,
+): number | null {
+  const index = thrIndexForStatus(points, theta, rho, hint, window)
+  return index === null ? null : Math.round(index)
 }
 
 /** Polarwinkel auf [0, 2pi) normieren. */

@@ -176,16 +176,21 @@ Die App hat vier Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
    mit deutlich mehr Rechenzeit je Frame (Standard aus, auf schwachen Geräten
    kann die Animation ruckeln). Alles wirkt nur auf die Anzeige, nicht auf die
    Firmware. Die Werte bleiben im Browser gespeichert und können auf die
-   Werkseinstellung zurückgesetzt werden. Das Sandbett zeigt die
-   Stahlkugel bevorzugt an der echten θ/ρ-Position des Tisches; der gemeldete
-   Fortschritt (von der Firmware in **Datei-Bytes** gerechnet) bestimmt nur,
-   wie weit die Furche gepflügt ist. Dafür werden beim Laden der `.thr` die
-   Byte-Offsets der Punktzeilen mitgespeichert. Zwischen den Punkten wird
-   entlang des Armbogens interpoliert und der Sandwall seitlich der Spur
-   aufgeworfen, statt eine Sehne mit ringförmigem Wall zu zeichnen. Mit
-   „Position anzeigen" erscheinen die gemeldete Position (blau) und die aus
-   der Datei abgeleitete (gelb) samt Verbindungslinie. Ist ein Muster fertig,
-   bleibt das Relief stehen, bis ein neues Muster startet. Darunter sitzt die
+   Werkseinstellung zurückgesetzt werden. Das Sandbett zeichnet Kugel **und**
+   Furche aus derselben Position auf dem geladenen Pfad. Der gemeldete
+   Fortschritt (von der Firmware in **Datei-Bytes** gerechnet) wird dafür über
+   die beim Laden gespeicherten Byte-Offsets in einen geglätteten Punktindex
+   umgerechnet. Die echte θ/ρ-Meldung korrigiert nur weich den Versatz zu
+   diesem Index; sie zieht die Kugel nicht mehr zum nächsten Sample. So
+   sitzt sie auch zwischen zwei gespeicherten Punkten auf der Spur und springt
+   nicht mehr davon weg. Zwischen den Punkten wird entlang des Armbogens
+   interpoliert und der Sandwall seitlich der Spur aufgeworfen, statt eine
+   Sehne mit ringförmigem Wall zu zeichnen. Mit „Position anzeigen" erscheinen
+   die gemeldete Position (blau) und die tatsächlich gezeichnete Pfadposition
+   (gelb) samt Verbindungslinie. Beim Patronenwechsel bleibt die alte Spur
+   kurz stehen, bis die neue `.thr` geladen ist; nach dem Stop wird das
+   Relief nach einer kurzen Gnadenfrist eingefroren, damit Muster nicht
+   kurzzeitig verschwinden. Darunter sitzt die
    **Transport-Leiste wie beim
    Kassettenrecorder**: Pause, Stop, Home, Unlock, Neu laden – nur Symbole in
    einer Reihe. Der Verbindungsstatus sitzt als Punkt in der Anzeige; bei
@@ -337,7 +342,7 @@ die Muster identisch berechnet werden:
 | `src/hooks/useStatus.ts` | Polling inkl. Backoff bei 503/lowem Heap |
 | `src/hooks/useTableAction.ts` | Gemeinsame Busy-/Meldungslogik für Tisch-Aktionen |
 | `src/ui/BottomNavigation.tsx` | Untere Tab-Leiste (Design-Port) |
-| `src/ui/SandBed.tsx` | Rundes Sandbett als Canvas: Kugelfurche, Relief, metallische Kugel an der gemeldeten θ/ρ-Position, byte-basierter Fortschritt, Ersatzspur aus `/sand_status`, Positions-Debug (`SF-015`, `SF-016`, `ST-017`) |
+| `src/ui/SandBed.tsx` | Rundes Sandbett als Canvas: Kugelfurche, Relief, Kugel am Ende der gepflügten Spur, byte-basierter Fortschritt, weiche θ/ρ-Korrektur, Ersatzspur aus `/sand_status`, Positions-Debug (`SF-015`, `SF-016`, `ST-017`) |
 | `src/ui/SandPreview.tsx` | Gemeinsame statische Sandbett-Vorschau (Canvas-Relief) für Liste, Player, Kachel und Studio (`SF-016`, `SF-017`) |
 | `src/ui/previewImage.ts` | Erzeugt das 512×512-Vorschaubild (PNG) für die SD-Karte (`ST-014`, `SF-017`) |
 | `src/ui/sandRender.ts` | Höhenfeld, richtungsabhängiger Kugel/Wall, Relief-Schattierung, Stahlkugel und Positions-Debug — **portiert aus `original-source/sand.html`**, Debug und Supersampling eigene Entwicklung (`SF-016`, `SF-017`, `ST-017`) |

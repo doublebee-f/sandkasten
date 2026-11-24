@@ -258,6 +258,7 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
             filename={status?.file}
             client={client}
             progress={progressPercent / 100}
+            rawProgress={status?.progress}
             debug={sandStyle.showPosition}
           />
           <div className="metric-stack">

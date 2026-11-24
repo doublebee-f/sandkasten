@@ -15,6 +15,8 @@ import {
   parseThrIndexed,
   pointIndexForProgress,
   sampleThrIndexed,
+  statusIndexOffset,
+  thrIndexForStatus,
   thrToSvgPath,
   THUMB_CENTER,
   THUMB_RADIUS,
@@ -140,6 +142,36 @@ describe('nearestThrIndex', () => {
   it('verwirft eine Position, die nicht zur Datei passt', () => {
     const points = [{ theta: 0, rho: 0.2 }]
     expect(nearestThrIndex(points, 0, 1, 0)).toBeNull()
+  })
+
+  it('trifft auch zwischen zwei gespeicherten Punkten den Pfad', () => {
+    const points = Array.from({ length: 10 }, (_, index) => ({ theta: index * 0.2, rho: 0.5 }))
+    // Die Meldung liegt genau bei Index 3,4 - nicht auf einem Sample.
+    expect(thrIndexForStatus(points, 0.68, 0.5, 3)).toBeCloseTo(3.4, 1)
+  })
+
+  it('vergleicht kumulierte Dateiwinkel modulo 2pi', () => {
+    const points = Array.from({ length: 40 }, (_, index) => ({ theta: index * 0.2, rho: 0.4 }))
+    const wrapped = points[35].theta % (2 * Math.PI)
+    expect(thrIndexForStatus(points, wrapped, 0.4, 35)).toBeCloseTo(35, 1)
+  })
+})
+
+describe('statusIndexOffset', () => {
+  const points = Array.from({ length: 20 }, (_, index) => ({ theta: index * 0.2, rho: 0.5 }))
+
+  it('uebernimmt einen stabilen Versatz weich statt sprunghaft', () => {
+    // Die Meldung liegt bei Index 5,5, der Byte-Fortschritt erst bei 5.
+    const first = statusIndexOffset(points, 1.1, 0.5, 5, 0)
+    expect(first).toBeGreaterThan(0)
+    expect(first).toBeLessThan(0.5)
+    const second = statusIndexOffset(points, 1.1, 0.5, 5, first)
+    expect(second).toBeGreaterThan(first)
+    expect(second).toBeLessThan(0.6)
+  })
+
+  it('laesst einen alten Versatz abklingen, wenn die Meldung nicht passt', () => {
+    expect(statusIndexOffset(points, 0, 1, 5, 0.6)).toBeCloseTo(0.3, 5)
   })
 })
 

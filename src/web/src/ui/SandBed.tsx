@@ -22,17 +22,18 @@
 // Quelle: original-source/dune-weaver-firmware/FluidNC/src/SandStatus.cpp
 //         (`executed_percent()`)
 // Deshalb rechnen wir ihn über die Byte-Offsets des gecachten `.thr` in einen
-// Punktindex um. Die Kugel selbst sitzt bevorzugt bei der gemeldeten θ/ρ-
-// Position; der Fortschritt bestimmt nur, wie weit die Furche gepflügt ist.
-// Mit eingeschaltetem Debug-Marker lassen sich beide Positionen am echten
-// Tisch direkt vergleichen.
+// Punktindex um. Kugel und Furche teilen sich seither **dieselbe** Position
+// auf diesem Pfad: θ/ρ korrigiert nur weich den Versatz zum Byte-Fortschritt,
+// statt die Kugel alleine zum nächsten Sample zu ziehen. Das verhindert die
+// Sprünge zwischen gemeldeter Kugel und bereits gepflügter Spur. Mit
+// eingeschaltetem Debug-Marker lassen sich Meldung und Pfadposition vergleichen.
 
 import { useEffect, useRef, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import { useSandStyle } from '../hooks/useSandStyle'
 import { getPatternIndex, loadPatternIndex, subscribeThumbnails, thumbnailKey } from '../pattern/thumbnails'
 import type { ThrIndexedPoints, ThrPolarPoint } from '../pattern/thrPreview'
-import { nearestThrIndex, pointIndexForProgress } from '../pattern/thrPreview'
+import { pointIndexForProgress, statusIndexOffset } from '../pattern/thrPreview'
 import {
   ballPixelRadius,
   createSandField,
@@ -65,6 +66,8 @@ interface SandBedProps {
   client?: TableClient
   /** Fortschritt 0..1 (aus /sand_status, von useSmoothProgress geglaettet). */
   progress?: number | null
+  /** Ungeglätteter Fortschritt aus /sand_status (nur für die Positionskorrektur). */
+  rawProgress?: number | null
   /** Gemeldete und abgeleitete Kugelposition zum Kalibrieren anzeigen. */
   debug?: boolean
 }
@@ -97,6 +100,7 @@ export function SandBed({
   filename = null,
   client,
   progress = null,
+  rawProgress = null,
   debug = false,
 }: SandBedProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null)
@@ -125,8 +129,20 @@ export function SandBed({
   const previousFilenameRef = useRef<string | null>(null)
   /** Laufstatus des Reliefs, um einen echten Neustart zu erkennen. */
   const runRef = useRef(running)
+  /** Datei zum Zeitpunkt des letzten Laufstatus-Wechsels. */
+  const runFileRef = useRef<string | null>(filename ?? null)
   /** Letzter gemeldeter Fortschritt, solange eine Datei läuft. */
   const lastProgressRef = useRef<number | null>(null)
+  /**
+   * Weicher Versatz zwischen der gemeldeten Kugelposition und dem
+   * byte-basierten Fortschritt. Nur dieser Wert wird korrigiert - die Kugel
+   * selbst sitzt immer am Ende der gepfluegten Spur.
+   */
+  const statusOffsetRef = useRef(0)
+  /** θ/ρ-Meldung, zu der der aktuelle Versatz berechnet wurde. */
+  const statusKeyRef = useRef<string | null>(null)
+  /** Schluessel der Musterdatei, deren Punkte gerade im State liegen. */
+  const loadedKeyRef = useRef<string | null>(null)
   /** Optik, zu der das aktuelle Hohenfeld gehoert. */
   const sandStyle = useSandStyle()
   const sandStyleRef = useRef(sandStyle)
@@ -165,26 +181,27 @@ export function SandBed({
 
   // ---- Datei und Fortschritt nach Abschluss halten ----
   useEffect(() => {
-    if (filename && /\.thr$/i.test(filename)) {
-      setDisplayFile(filename)
-      setFinishedProgress(null)
-      return
-    }
     if (filename) {
-      // Andere Quelle (z. B. ein Clear-Lauf): kein altes Muster stehen lassen.
+      // Neue Datei (oder eine andere Quelle wie ein Clear-Lauf): die alte
+      // Einfrierung ist hinfällig.
       setDisplayFile(filename)
       setFinishedProgress(null)
       return
     }
     if (!displayFile) return
 
-    // Keine Datei mehr: den letzten bekannten Stand einfrieren. Nahe am Ende
-    // zeigen wir das vollständige Muster, sonst genau den erreichten Stand.
-    setFinishedProgress((current) => {
-      if (current !== null) return current
-      const last = Math.max(lastProgressRef.current ?? 0, shownRef.current)
-      return last >= 0.98 ? 1 : clamp01(last)
-    })
+    // Zwischen zwei Playlist-Einträgen meldet die Firmware kurz keine Datei.
+    // Würden wir sofort umschalten, verschwände das Muster für einen Moment.
+    // Erst nach einer kurzen Gnadenfrist den letzten Stand einfrieren; kommt
+    // vorher ein neuer Dateiname, wird der Timer von diesem Effekt entfernt.
+    const timer = window.setTimeout(() => {
+      setFinishedProgress((current) => {
+        if (current !== null) return current
+        const last = Math.max(lastProgressRef.current ?? 0, shownRef.current)
+        return last >= 0.98 ? 1 : clamp01(last)
+      })
+    }, 700)
+    return () => window.clearTimeout(timer)
   }, [filename, displayFile])
 
   // ---- Canvas an die tatsaechliche Groesse anpassen ----
@@ -210,22 +227,34 @@ export function SandBed({
     // Neues Muster: alte Spur und alte Position verwerfen. Nach Abschluss
     // bleibt `displayFile` erhalten, deshalb laeuft dieser Effekt nicht erneut.
     shownRef.current = 0
+    statusOffsetRef.current = 0
+    statusKeyRef.current = null
 
     // Eine Playlist oder ein Clear-Muster hat keine `.thr`-Datei.
     if (!client || !displayFile || !/\.thr$/i.test(displayFile)) {
+      loadedKeyRef.current = null
       setPatternIndex(null)
       return
     }
 
-    setPatternIndex(null)
+    const key = thumbnailKey(displayFile)
+    // Die alte Punktliste stehen lassen, bis die neue Datei da ist. Frueher
+    // wurde hier sofort `null` gesetzt: das Sandbett wurde kurz leer und das
+    // Muster schien zu verschwinden, bis der SD-Abruf zuruck war.
+    if (loadedKeyRef.current === key) return
+
     let cancelled = false
     void loadPatternIndex(client, displayFile)
       .then((loaded) => {
-        if (!cancelled) setPatternIndex(loaded)
+        if (cancelled) return
+        loadedKeyRef.current = key
+        setPatternIndex(loaded)
       })
       .catch(() => {
         // Datei fehlt oder ist unlesbar: Ersatzspur aus dem Status zeigen.
-        if (!cancelled) setPatternIndex(null)
+        if (cancelled) return
+        loadedKeyRef.current = null
+        setPatternIndex(null)
       })
     return () => {
       cancelled = true
@@ -242,7 +271,11 @@ export function SandBed({
     return subscribeThumbnails(() => {
       const cached = getPatternIndex(key)
       if (!cached) return
-      setPatternIndex((current) => (current === cached ? current : cached))
+      setPatternIndex((current) => {
+        if (current === cached) return current
+        loadedKeyRef.current = key
+        return cached
+      })
     })
   }, [displayFile])
 
@@ -354,10 +387,14 @@ export function SandBed({
     }
 
     // Ein Lauf, der nach dem Stop wieder startet, beginnt mit frischem Sand.
-    // Der Laufstatus bleibt waehrend einer Pause true, deshalb ist das der
-    // zuverlaessigste Neustart-Marker - nicht ein Ruecksprung des Fortschritts.
-    const restarted = running && !runRef.current
+    // Pausen halten `running` auf true, deshalb taugt der Wechsel false -> true
+    // als Marker - aber nur zusammen mit einem Start nahe 0 oder neuer Datei.
+    // Ein einzelner ausgebliebener Statuspoll darf das Relief nicht leeren:
+    // nur ein Start nahe 0 oder mit neuer Datei ist ein echter Neustart.
+    const restarted =
+      running && !runRef.current && (target <= 0.02 || displayFile !== runFileRef.current)
     runRef.current = running
+    runFileRef.current = displayFile
     if (restarted || isProgressRestart(shownRef.current, target)) {
       shownRef.current = target
       reset = true
@@ -366,6 +403,8 @@ export function SandBed({
     if (reset) {
       resetSandField(field)
       plowedRef.current = 0
+      statusOffsetRef.current = 0
+      statusKeyRef.current = null
       // Nach einem Neuaufbau sofort den aktuellen Tischzustand zeigen, statt
       // die ganze Spur noch einmal vorzufuehren.
       if (mode === 'points') shownRef.current = target
@@ -384,27 +423,63 @@ export function SandBed({
         ? { theta: statusTheta, rho: statusRho }
         : null
 
+    // θ/ρ nur bei einer echten neuen Statusmeldung auswerten. `progress`
+    // aktualisiert sich zehnmal pro Sekunde, θ/ρ dagegen nur mit dem Poll;
+    // sonst wuerde der gleiche Winkel gegen einen weitergewanderten Hint
+    // verglichen und der Versatz staendig nach hinten korrigiert.
+    const canCorrectStatus =
+      mode === 'points' &&
+      patternIndex !== null &&
+      points.length > 1 &&
+      Boolean(filename) &&
+      /\.thr$/i.test(filename ?? '') &&
+      typeof rawProgress === 'number' &&
+      rawProgress >= 0 &&
+      finishedProgress === null &&
+      statusPoint !== null
+    if (canCorrectStatus && statusPoint) {
+      const key = `${displayFile ?? ''}|${statusPoint.theta}|${statusPoint.rho}`
+      if (statusKeyRef.current !== key) {
+        statusKeyRef.current = key
+        // Der Hint nimmt den *rohen* Fortschritt dieser Meldung. Zwischen den
+        // Meldungen wandert die Kugel dann mit dem geglaetteten Fortschritt
+        // weiter, statt auf der alten θ/ρ-Position zu stehen zu bleiben.
+        const hintSource =
+          typeof rawProgress === 'number' && Number.isFinite(rawProgress) && rawProgress >= 0
+            ? rawProgress
+            : target
+        const hint = pointIndexForProgress(patternIndex, clamp01(hintSource))
+        statusOffsetRef.current = statusIndexOffset(
+          points,
+          statusPoint.theta,
+          statusPoint.rho,
+          hint,
+          statusOffsetRef.current,
+        )
+      }
+    } else {
+      statusKeyRef.current = null
+    }
+
     /** Ein Bild zeichnen: Relief aktualisieren, Sand und Kugel malen. */
     const draw = () => {
-      const patternLast = points.length - 1
+      const lastIndex = active.length - 1
       // Fortschritt ist byte-basiert: über die Offset-Tabelle in einen
       // Punktindex umrechnen statt 0..1 mit der Punktzahl zu multiplizieren.
       const progressIndex =
-        mode === 'points' && patternIndex && patternLast > 0
+        mode === 'points' && patternIndex && lastIndex > 0
           ? pointIndexForProgress(patternIndex, shownRef.current)
-          : Math.max(0, active.length - 1)
+          : Math.max(0, lastIndex)
 
-      // Die gemeldete θ/ρ-Position ist die Wahrheitsquelle. Sie wird nur in
-      // der Nähe des Fortschritts in der Datei gesucht, damit gleiche Stellen
-      // in verschiedenen Umläufen nicht verwechselt werden.
-      const matchedIndex =
-        mode === 'points' && statusPoint && patternLast > 0
-          ? nearestThrIndex(points, statusPoint.theta, statusPoint.rho, progressIndex)
-          : null
-      const ballIndex = matchedIndex ?? progressIndex
-      // Die Furche darf nicht zurücklaufen, wenn die Statusposition kurz
-      // hinter dem geglätteten Fortschritt liegt.
-      const targetIndex = Math.max(plowedRef.current, ballIndex)
+      // Kugel und Furche teilen sich eine Position. Die gemeldete θ/ρ-Position
+      // korrigiert nur weich den Versatz zum Byte-Fortschritt; sie zieht die
+      // Kugel nicht mehr aus der bereits gepfluegten Spur heraus.
+      const correctedIndex =
+        mode === 'points' ? progressIndex + statusOffsetRef.current : progressIndex
+      const targetIndex = Math.max(
+        plowedRef.current,
+        Math.max(0, Math.min(lastIndex, correctedIndex)),
+      )
 
       // Spur bis zur aktuellen Kugelposition pfluegen.
       if (active.length > 0 && targetIndex > plowedRef.current + 0.0001) {
@@ -431,23 +506,19 @@ export function SandBed({
 
       paintSandBed(ctx, grid, pixel)
 
-      // Abgeleitete Position aus der Musterdatei (Debug und Fallback).
+      // Die Kugel sitzt am Ende der gerade gezeichneten Spur - nicht an der
+      // rohen θ/ρ-Meldung. Nur so koennen beide nicht auseinanderlaufen.
       const derivedPoint =
         mode === 'points' && points.length > 0
-          ? thrPointAt(points, ballIndex)
+          ? thrPointAt(points, plowedRef.current)
           : active.length > 0
             ? active[active.length - 1]
             : null
       const derived = derivedPoint ? sandPoint(derivedPoint.theta, derivedPoint.rho) : null
       const reported = statusPoint ? sandPoint(statusPoint.theta, statusPoint.rho) : null
 
-      // Tischmeldung bevorzugen; weicht sie zu stark ab, bleibt die Datei
-      // maßgeblich (z. B. Clear-Lauf mit alter Datei in der Anzeige).
-      const position =
-        mode === 'points' && matchedIndex === null ? derived ?? reported : reported ?? derived
-
-      if (position) {
-        drawSteelBall(ctx, position.x * pixel, position.y * pixel, ballPixelRadius(pixel))
+      if (derived) {
+        drawSteelBall(ctx, derived.x * pixel, derived.y * pixel, ballPixelRadius(pixel))
       }
       if (debug) drawPositionDebug(ctx, pixel, reported, derived)
     }
@@ -508,7 +579,7 @@ export function SandBed({
         rafRef.current = null
       }
     }
-  }, [size, points, patternIndex, progress, finishedProgress, filename, displayFile, trail, theta, rho, running, held, sandStyle, debug])
+  }, [size, points, patternIndex, progress, rawProgress, finishedProgress, filename, displayFile, trail, theta, rho, running, held, sandStyle, debug])
 
   return (
     <div
