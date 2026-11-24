@@ -18,6 +18,7 @@ import type { SandStatus } from '../api/types'
 import { useMachineSettings } from '../hooks/useMachineSettings'
 import { buildToolpath } from '../pattern/studio/pipeline'
 import { loadStudioState } from '../pattern/studio/state'
+import { CloseIcon } from './CloseIcon'
 import { PatternLibrarySheet } from './PatternLibrarySheet'
 import { PatternStudio } from './PatternStudio'
 import { PlaylistDialog } from './PlaylistDialog'
@@ -151,7 +152,7 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
                 aria-label="Schließen"
                 onClick={() => setPlaylistOpen(false)}
               >
-                ✕
+                <CloseIcon />
               </button>
             </header>
             <div className="page-modal__body">

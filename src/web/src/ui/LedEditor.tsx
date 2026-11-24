@@ -26,6 +26,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { LedParams, SandStatus } from '../api/types'
+import { CloseIcon } from './CloseIcon'
 import { LedRing } from './LedRing'
 import {
   LED_EFFECTS,
@@ -331,9 +332,7 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
               <InfoIcon />
             </button>
             <button type="button" className="icon-button" aria-label="LED-Steuerung schließen" onClick={onClose}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
-              </svg>
+              <CloseIcon />
             </button>
           </div>
         </div>
@@ -571,9 +570,7 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
             <div className="modal__head">
               <h2 className="modal__title">Feineinstellungen</h2>
               <button type="button" className="icon-button" aria-label="Feineinstellungen schließen" onClick={() => setDetailsOpen(false)}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
-                </svg>
+                <CloseIcon />
               </button>
             </div>
 

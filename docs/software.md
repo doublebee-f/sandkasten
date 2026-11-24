@@ -198,13 +198,15 @@ Die App hat vier Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
    ruckelnd.
 
 Der **LED-Editor** startet kompakt mit der aktuellen Auswahl und einer
-animierten Ringvorschau. Über **„Effekte & Paletten durchsuchen"** öffnet sich
-ein eigenes Modal: dort stehen alle Effekte und Paletten, die Liste zeigt
-Standbilder, und ein einziger großer Ring animiert die gerade angetippte
-Vorschau. Zwei Karten zeigen **„Während des Spiels"** und **„Im Leerlauf"**;
-das **„i"** oben rechts öffnet die Feineinstellungen mit diesen Hooks und den
-Kugel-Parametern. Alle Werte gehen live über `/sand_led`, also ohne
-Flash-Schreiben und auch mitten im Muster.
+animierten Ringvorschau. **Effekte**, **Paletten** und **Regler** stehen als
+drei Tabs direkt im Modal; die Listeneinträge animieren ihre Vorschau. Das
+**„i"** oben rechts öffnet die Feineinstellungen mit den Hooks **„Während des
+Spiels"** / **„Im Leerlauf"** und den Kugel-Parametern. Alle Werte gehen live
+über `/sand_led`, also ohne Flash-Schreiben und auch mitten im Muster.
+LED-Modal, Musterbibliothek und Playlist-Dialoge nutzen dieselbe feste
+Aufteilung: Kopfzeile und gegebenenfalls Fusszeile bleiben stehen, nur der
+Inhalt scrollt. Die Höhe ändert sich beim Tab-Wechsel nicht; Bibliothek und
+Playlists bleiben bewusst breiter als der LED-Editor.
 
 2. **Muster**: zwei Kacheln, **Muster** und **Playlist**. Beide Kacheln öffnen
    einen großen Seitendialog mit fester Kopfzeile und eigener Scrollfläche statt

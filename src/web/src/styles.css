@@ -1057,9 +1057,9 @@ code {
   gap: 16px;
 }
 
-/* Grosse Bibliotheks-/Playlist-Dialoge: feste Kopf- und Fusszeile, nur der
-   Inhalt scrollt. Das verhindert das endlose Seiten Scrollen der alten
-   Bottom-Sheets und entspricht der Aufteilung des LED-Editors. */
+/* Feste Dialoge: LED-Editor, Musterbibliothek und Playlists nutzen dieselbe
+   Aufteilung. Kopf- und Fusszeile stehen, nur der Inhalt scrollt - beim
+   Wechsel der LED-Tabs aendert sich dadurch nicht die Hoehe des Modals. */
 .page-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1078,28 +1078,45 @@ code {
   z-index: 60;
 }
 
+/* Gemeinsame feste Dialogflaeche (LED-Editor und grosse Bibliotheksdialoge). */
+.modal--wide,
 .page-modal {
   display: flex;
-  width: min(72rem, 100%);
-  height: min(100%, 58rem);
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: 1.5rem;
-  background: var(--panel-solid);
+  padding: 0;
+  border-color: var(--line-strong);
   box-shadow: 0 2rem 5rem rgba(0, 0, 0, 0.6);
   animation: modal-pop 0.2s ease-out;
 }
 
+/* Der LED-Editor bleibt schmal; Bibliothek und Playlists fuellen die Seite. */
+.modal--wide {
+  width: 100%;
+  max-width: 36rem;
+  height: min(100%, 46rem);
+}
+
+.page-modal {
+  width: min(72rem, 100%);
+  height: min(100%, 58rem);
+}
+
+/* Feste Kopfzeile mit Trennlinie - in allen drei Dialogtypen gleich. */
+.modal--wide .modal__head,
 .page-modal__head {
   display: flex;
   flex: none;
   align-items: flex-start;
-  justify-content: space-between;
   gap: 12px;
+  margin-bottom: 0;
   border-bottom: 1px solid var(--line);
   padding: 16px 20px;
+}
+
+.page-modal__head {
+  justify-content: space-between;
 }
 
 .page-modal__head h2 {
@@ -1120,6 +1137,7 @@ code {
   gap: 8px;
 }
 
+.modal--wide .modal__body,
 .page-modal__body {
   flex: 1;
   min-height: 0;
@@ -1437,11 +1455,8 @@ code {
   color: var(--bad);
 }
 
-.modal--wide {
-  max-width: 36rem;
-  max-height: 92vh;
-  overflow-y: auto;
-}
+/* Die feste Hoehe des LED-Modals steht gemeinsam mit den grossen Dialogen
+   im Abschnitt "Modals" weiter oben. */
 
 /* --- LED-Editor ---------------------------------------------------------- */
 

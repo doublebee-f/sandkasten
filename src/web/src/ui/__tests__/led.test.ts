@@ -191,6 +191,7 @@ describe('LED-Editor-Oberflaeche', () => {
   it('zeigt die Effektliste mit Live-Vorschau und den gewaehlten Effekt zuerst', () => {
     const html = renderToString(createElement(LedEditor, { client, status, onClose: () => {}, onChanged: () => {} }))
     expect(html).toContain('Feineinstellungen öffnen')
+    expect(html).toContain('modal--wide')
     expect(html).toContain('led-library__list')
     expect(html).toContain('led-effect__preview')
     expect(html).toContain('>Regler<')

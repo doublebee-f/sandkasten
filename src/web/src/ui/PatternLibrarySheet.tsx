@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
+import { CloseIcon } from './CloseIcon'
 import { PatternThumb } from './PatternThumb'
 import { PlusIcon } from './PlusIcon'
 import { withoutExtension } from './PlaylistDialog'
@@ -90,7 +91,7 @@ export function PatternLibrarySheet({ client, onClose, onChanged, onCreate }: Pa
               <PlusIcon />
             </button>
             <button type="button" className="icon-button" aria-label="Schließen" onClick={onClose}>
-              ✕
+              <CloseIcon />
             </button>
           </div>
         </header>

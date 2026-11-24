@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
+import { CloseIcon } from './CloseIcon'
 import { PatternThumb } from './PatternThumb'
 import { Toggle } from './Toggle'
 import { useDragReorder } from './useDragReorder'
@@ -285,7 +286,7 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
             <p className="page-modal__sub wizard__count">Schritt {step} von 3</p>
           </div>
           <button type="button" className="icon-button" aria-label="Schließen" onClick={onClose}>
-            ✕
+            <CloseIcon />
           </button>
         </header>
 
