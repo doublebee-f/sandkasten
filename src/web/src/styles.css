@@ -467,6 +467,15 @@ code {
   color: var(--text);
 }
 
+.icon-button--active {
+  color: var(--accent);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.icon-button--active:hover:not(:disabled) {
+  color: var(--accent-strong);
+}
+
 .icon-button:disabled {
   opacity: 0.35;
   cursor: not-allowed;

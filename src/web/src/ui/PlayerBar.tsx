@@ -6,13 +6,17 @@
 // Angepasst: React; arbeitet direkt mit /sand_status und den /sand_*-Routen.
 // Die Leiste bleibt jetzt immer sichtbar (auch ohne laufendes Muster), damit
 // der untere Rand wie bei einem Musikplayer das aktuelle Muster anzeigt.
+// Erweitert (Eigenentwicklung): Shuffle und 3-Stufen-Wiederholung (`ST-026`).
 
 import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
 import { useSmoothProgress } from '../hooks/useSmoothProgress'
+import { RepeatIcon, ShuffleIcon } from './PlayerModeIcons'
 import { PatternThumb } from './PatternThumb'
 import { PlayerModal } from './PlayerModal'
+import { playlistLabel, repeatLabel } from './playerModes'
+import { usePlayerModes } from './usePlayerModes'
 
 interface PlayerBarProps {
   client: TableClient
@@ -64,13 +68,14 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
   const elapsed = status?.elapsed ?? 0
   const total = estimateTotalSeconds(status)
   const nextName = playlist?.active ? displayName(playlist.next) : ''
+  const modes = usePlayerModes(client, status)
 
   const subtitle = error
     ? error
     : !status
       ? 'Nicht verbunden'
       : playlist?.active
-        ? `${playlist.name} · ${status.progress < 0 ? 'Clear-Muster' : `${Math.round(progress)} %`}`
+        ? `${playlistLabel(playlist.name)} · ${status.progress < 0 ? 'Clear-Muster' : `${Math.round(progress)} %`}`
         : file
           ? `${held ? 'Pausiert' : running ? 'Läuft' : 'Bereit'} · ${status.progress < 0 ? 'Clear-Muster' : `${formatSeconds(elapsed)} / ${total > 0 ? formatSeconds(total) : '–:––'}`}`
           : 'Bereit für ein Muster'
@@ -118,6 +123,17 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
               <button
                 type="button"
                 className="icon-button"
+                aria-label="Zufallsmuster starten"
+                title="Zufall aus allen Mustern"
+                disabled={busy !== null}
+                onClick={() => void act('Zufallsmuster', modes.shuffle)}
+              >
+                <ShuffleIcon />
+              </button>
+
+              <button
+                type="button"
+                className="icon-button"
                 aria-label="Nächstes Muster"
                 title={nextName ? `Nächstes: ${nextName}` : 'Kein nächstes Muster'}
                 disabled={busy !== null || !playlist?.active}
@@ -146,6 +162,18 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
                   </svg>
                 )}
               </button>
+
+              <button
+                type="button"
+                className={`icon-button${modes.repeat !== 'off' ? ' icon-button--active' : ''}`}
+                aria-label={`Wiederholung: ${repeatLabel(modes.repeat)}`}
+                aria-pressed={modes.repeat !== 'off'}
+                title={`Wiederholung: ${repeatLabel(modes.repeat)}`}
+                disabled={busy !== null}
+                onClick={() => void act('Wiederholung', modes.cycleRepeat)}
+              >
+                <RepeatIcon mode={modes.repeat} />
+              </button>
             </div>
           </div>
         </div>
@@ -156,6 +184,7 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
           client={client}
           status={status}
           refresh={refresh}
+          modes={modes}
           onClose={() => setModal(null)}
         />
       )}

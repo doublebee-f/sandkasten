@@ -17,6 +17,7 @@ import type { TableClient } from '../api/TableClient'
 import { PatternThumb } from './PatternThumb'
 import { PlusIcon } from './PlusIcon'
 import { withoutExtension } from './PlaylistDialog'
+import { isSystemPlaylist } from './playerModes'
 import { usePlaylistItems } from './usePlaylistItems'
 
 interface PlaylistPanelProps {
@@ -116,7 +117,8 @@ export function PlaylistPanel({
     client
       .playlists()
       .then((next) => {
-        if (!cancelled) setPlaylists(next)
+        // Vom Player erzeugte Loop-Dateien sind kein Inhalt der Bibliothek.
+        if (!cancelled) setPlaylists(next.filter((name) => !isSystemPlaylist(name)))
       })
       .catch((err) => {
         if (!cancelled) setMessage(`Laden: ${err instanceof Error ? err.message : String(err)}`)

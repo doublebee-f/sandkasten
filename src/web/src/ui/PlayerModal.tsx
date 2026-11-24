@@ -10,19 +10,25 @@
 // Live-Anzeige bleibt im Steuerungs-Tab. Die Firmware liefert keinen echten
 // Suchlauf und kein "vorheriges" Muster, daher gibt es Stop/Weiter statt eines
 // vorgetaeuschten Zurueckspulens.
+// Erweitert (Eigenentwicklung): Shuffle und Wiederholung wie in der Leiste (`ST-026`).
 
 import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
 import { useTableAction } from '../hooks/useTableAction'
 import { useSmoothProgress } from '../hooks/useSmoothProgress'
+import { RepeatIcon, ShuffleIcon } from './PlayerModeIcons'
 import { PatternThumb } from './PatternThumb'
+import { playlistLabel, repeatLabel } from './playerModes'
+import type { PlayerModes } from './usePlayerModes'
 import { StartSheet } from './StartSheet'
 
 interface PlayerModalProps {
   client: TableClient
   status: SandStatus | null
   refresh: () => void
+  /** Shuffle und Wiederholung kommen aus der Player-Leiste. */
+  modes: PlayerModes
   onClose: () => void
 }
 
@@ -46,7 +52,7 @@ function formatSeconds(total: number): string {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
 
-export function PlayerModal({ client, status, refresh, onClose }: PlayerModalProps) {
+export function PlayerModal({ client, status, refresh, modes, onClose }: PlayerModalProps) {
   const [showQueue, setShowQueue] = useState(false)
   /** Blatt "Was abspielen?" – jetzt hier neben der Queue statt in der Leiste. */
   const [startOpen, setStartOpen] = useState(false)
@@ -57,7 +63,7 @@ export function PlayerModal({ client, status, refresh, onClose }: PlayerModalPro
   const running = Boolean(status?.running)
   const held = status?.state === 'Hold'
   const playlist = status?.playlist
-  const category = playlist?.active ? `Playlist ${playlist.name}` : 'Polar Sandbox'
+  const category = playlist?.active ? `Playlist ${playlistLabel(playlist.name)}` : 'Polar Sandbox'
 
   // Weicher Fortschritt (zwischen den Abfragen hochgerechnet).
   const progress = useSmoothProgress(status) / 100
@@ -175,7 +181,7 @@ export function PlayerModal({ client, status, refresh, onClose }: PlayerModalPro
               </h2>
               <p className="player-modal__subtitle">
                 {playlist?.active
-                  ? `${playlist.name} · Muster ${playlist.index + 1} von ${playlist.total}`
+                  ? `${playlistLabel(playlist.name)} · Muster ${playlist.index + 1} von ${playlist.total}`
                   : 'Polar Sandbox'}
                 {nextName ? ` · Als Nächstes ${nextName}` : ''}
               </p>
@@ -200,6 +206,17 @@ export function PlayerModal({ client, status, refresh, onClose }: PlayerModalPro
             </div>
 
             <div className="player-transport">
+              <button
+                type="button"
+                className="icon-button icon-button--large"
+                aria-label="Zufallsmuster starten"
+                title="Zufall aus allen Mustern"
+                disabled={busy !== null}
+                onClick={() => void run('Zufallsmuster', modes.shuffle)}
+              >
+                <ShuffleIcon />
+              </button>
+
               <button
                 type="button"
                 className="icon-button icon-button--large"
@@ -248,6 +265,18 @@ export function PlayerModal({ client, status, refresh, onClose }: PlayerModalPro
                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M16 5h2v14h-2zM6 5v14l9-7-9-7Z" />
                 </svg>
+              </button>
+
+              <button
+                type="button"
+                className={`icon-button icon-button--large${modes.repeat !== 'off' ? ' icon-button--active' : ''}`}
+                aria-label={`Wiederholung: ${repeatLabel(modes.repeat)}`}
+                aria-pressed={modes.repeat !== 'off'}
+                title={`Wiederholung: ${repeatLabel(modes.repeat)}`}
+                disabled={busy !== null}
+                onClick={() => void run('Wiederholung', modes.cycleRepeat)}
+              >
+                <RepeatIcon mode={modes.repeat} />
               </button>
             </div>
 

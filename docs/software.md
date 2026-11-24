@@ -279,7 +279,15 @@ Playlists bleiben bewusst breiter als der LED-Editor.
    Ablauf stehen in `docs/testablauf.md`.
 
 Über der Navigation bleibt die **Player-Leiste** immer sichtbar (Spotify-Stil):
-Muster-Thumbnail, Titel/Playlist/Status, Fortschritt sowie Weiter/Pause.
+Muster-Thumbnail, Titel/Playlist/Status, Fortschritt sowie Shuffle,
+Weiter/Pause und Wiederholung. **Shuffle** holt den Katalog von
+`/sand_patterns`, wählt ein zufälliges `.thr` und startet es einmal. Der
+**Wiederhol-Knopf** schaltet durch `aus → aktuelles Muster → ganze Liste → aus`;
+dafür schreibt die App eine kleine temporäre Playlist mit `# mode=loop` (bzw.
+`mode=single` beim Ausschalten) unter `/playlists/_player_*.txt` und startet sie
+über `$Playlist/Run`. Das Dateiformat und die Firmware bleiben unverändert;
+"ganze Liste" ist die aktive Playlist oder - ohne Playlist - der gesamte
+Musterkatalog. Die erzeugten Dateien erscheinen nicht in den Bibliotheken.
 Ein Klick auf das Cover öffnet den **großen Player** mit demselben
 Vorschaubild als großem Cover (SD-PNG oder statisches Relief, keine Live-Kugel),
 Fortschritt mit Zeiten, Stop/Pause/Weiter und einer Queue-Ansicht mit
@@ -346,8 +354,9 @@ die Muster identisch berechnet werden:
 | `src/ui/SandPreview.tsx` | Gemeinsame statische Sandbett-Vorschau (Canvas-Relief) für Liste, Player, Kachel und Studio (`SF-016`, `SF-017`) |
 | `src/ui/previewImage.ts` | Erzeugt das 512×512-Vorschaubild (PNG) für die SD-Karte (`ST-014`, `SF-017`) |
 | `src/ui/sandRender.ts` | Höhenfeld, richtungsabhängiger Kugel/Wall, Relief-Schattierung, Stahlkugel und Positions-Debug — **portiert aus `original-source/sand.html`**, Debug und Supersampling eigene Entwicklung (`SF-016`, `SF-017`, `ST-017`) |
-| `src/ui/PlayerBar.tsx` | Immer sichtbare Player-Leiste mit Fortschritt (Gesamtzeit aus rohen Statuswerten), Weiter/Pause/Queue |
-| `src/ui/PlayerModal.tsx` | Großer Spotify-Player: Live-Cover, Fortschritt, Queue |
+| `src/ui/PlayerBar.tsx` | Immer sichtbare Player-Leiste mit Fortschritt (Gesamtzeit aus rohen Statuswerten), Shuffle, Weiter/Pause, Wiederholung, Queue (`ST-026`) |
+| `src/ui/PlayerModal.tsx` | Großer Spotify-Player: Live-Cover, Fortschritt, Shuffle/Wiederholung in der Transportleiste, Queue (`ST-026`) |
+| `src/ui/playerModes.ts`, `src/ui/usePlayerModes.ts`, `src/ui/PlayerModeIcons.tsx` | Shuffle-Auswahl, 3-Stufen-Wiederholung via temporärer Playlist und zugehörige Symbole (`ST-026`) |
 | `src/ui/PatternTab.tsx` | Muster-Tab als Übersicht: Kacheln für Bibliothek und Playlists (`ST-010`) |
 | `src/ui/PatternLibrarySheet.tsx` | Bibliothek gespeicherter Muster: Vorschau, Löschen, Studio öffnen |
 | `src/ui/PatternStudio.tsx` | Musterstudio: Layer, Formparameter, Transformation, Export/Upload, globale Maschine und Switches (`ST-007`, `ST-022`, `ST-024`) |

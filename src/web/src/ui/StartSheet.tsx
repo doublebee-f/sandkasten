@@ -14,6 +14,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import { PatternThumb } from './PatternThumb'
+import { isSystemPlaylist } from './playerModes'
 import { usePlaylistItems } from './usePlaylistItems'
 
 interface StartSheetProps {
@@ -73,7 +74,7 @@ export function StartSheet({ client, onClose, onStarted }: StartSheetProps) {
       .then(([nextPatterns, nextPlaylists]) => {
         if (cancelled) return
         setPatterns(nextPatterns)
-        setPlaylists(nextPlaylists)
+        setPlaylists(nextPlaylists.filter((name) => !isSystemPlaylist(name)))
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err))
