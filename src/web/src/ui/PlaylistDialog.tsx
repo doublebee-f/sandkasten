@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import { PatternThumb } from './PatternThumb'
+import { Toggle } from './Toggle'
 import { useDragReorder } from './useDragReorder'
 
 export interface PlaylistDialogProps {
@@ -77,6 +78,23 @@ export function patternFolder(path: string): string {
   const relative = path.replace(/^\/patterns\//, '')
   const parts = relative.split('/')
   return parts.length > 1 ? parts.slice(0, -1).join('/') : ''
+}
+
+/**
+ * Ein Eintrag der Arbeitsliste. Der Pfad allein darf nicht der React-Key
+ * sein: dasselbe Muster kommt jetzt beliebig oft vor. Die ID bleibt nur in
+ * der UI - die Playlist-Datei enthält weiterhin eine Pfadzeile pro Eintrag.
+ */
+interface PlaylistEntry {
+  id: string
+  path: string
+}
+
+let entryNumber = 0
+
+function createEntry(path: string): PlaylistEntry {
+  entryNumber += 1
+  return { id: `entry-${entryNumber}-${Date.now().toString(36)}`, path }
 }
 
 function pauseValue(seconds: number): number {
@@ -146,7 +164,7 @@ export function parsePlaylistContent(text: string): string[] {
 export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: PlaylistDialogProps) {
   const [step, setStep] = useState(1)
   const [patterns, setPatterns] = useState<string[]>([])
-  const [picked, setPicked] = useState<string[]>([])
+  const [picked, setPicked] = useState<PlaylistEntry[]>([])
   const [name, setName] = useState(mode === 'edit' ? withoutExtension(filename ?? '') : '')
   const [settings, setSettings] = useState<PlaylistSettings>({ ...DEFAULT_PLAYLIST_SETTINGS })
   const [filter, setFilter] = useState('')
@@ -164,7 +182,7 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
         client.fetchFile(`/playlists/${filename}`).then((text) => {
           if (!cancelled) {
             const parsed = parsePlaylistFile(text)
-            setPicked(parsed.patterns)
+            setPicked(parsed.patterns.map(createEntry))
             setSettings(parsed.settings)
           }
         }),
@@ -190,8 +208,14 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
     return needle ? patterns.filter((path) => path.toLowerCase().includes(needle)) : patterns
   }, [patterns, filter])
 
-  function toggle(path: string) {
-    setPicked((current) => (current.includes(path) ? current.filter((entry) => entry !== path) : [...current, path]))
+  /** Muster immer anhängen - Wiederholungen sind ausdrücklich erlaubt. */
+  function add(path: string) {
+    setPicked((current) => [...current, createEntry(path)])
+  }
+
+  /** Nur den angetippten Eintrag entfernen, nicht alle gleichen Pfade. */
+  function remove(id: string) {
+    setPicked((current) => current.filter((entry) => entry.id !== id))
   }
 
   const reorder = useCallback((from: number, to: number) => {
@@ -216,7 +240,7 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
     setBusy(true)
     setError(null)
     try {
-      await client.upload(target, buildPlaylistContent(picked, settings))
+      await client.upload(target, buildPlaylistContent(picked.map((entry) => entry.path), settings))
       onSaved(
         mode === 'edit'
           ? `${target} mit ${picked.length} Mustern gespeichert`
@@ -283,15 +307,19 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
             </div>
 
             {picked.length === 0 ? (
-              <p className="hint">Noch keine Muster. Unten antippen, um welche hinzuzufügen.</p>
+              <p className="hint">
+                Noch keine Muster. Unten antippen, um welche hinzuzufügen – dasselbe Muster darf auch mehrfach
+                vorkommen.
+              </p>
             ) : (
               <ul className="sheet-list" ref={listRef}>
-                {picked.map((path, index) => {
+                {picked.map((entry, index) => {
                   const isDragged = drag?.index === index
                   const offset = isDragged ? drag.dy : offsetFor(index)
+                  const label = patternLabel(entry.path)
                   return (
                     <li
-                      key={path}
+                      key={entry.id}
                       data-drag-row
                       className={`sheet-row${isDragged ? ' sheet-row--drag' : ''}`}
                       style={{ transform: `translateY(${offset}px)` }}
@@ -299,17 +327,25 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
                       <button
                         type="button"
                         className="sheet-row__grip"
-                        aria-label={`${patternLabel(path)} verschieben`}
+                        aria-label={`${label} verschieben`}
                         onPointerDown={(event) => beginDrag(index, event)}
                       >
                         ⠿
                       </button>
-                      <PatternThumb client={client} path={path} size={40} />
-                      <span className="sheet-row__name">{patternLabel(path)}</span>
+                      <PatternThumb client={client} path={entry.path} size={40} />
+                      <span className="sheet-row__name">
+                        {label}
+                        {picked.filter((item) => item.path === entry.path).length > 1 && (
+                          <span className="sheet-row__count">
+                            #{picked.slice(0, index + 1).filter((item) => item.path === entry.path).length}/
+                            {picked.filter((item) => item.path === entry.path).length}
+                          </span>
+                        )}
+                      </span>
                       <button
                         type="button"
                         className="sheet-row__arrow"
-                        aria-label={`${patternLabel(path)} nach oben`}
+                        aria-label={`${label} nach oben`}
                         disabled={index === 0}
                         onClick={() => reorder(index, index - 1)}
                       >
@@ -318,7 +354,7 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
                       <button
                         type="button"
                         className="sheet-row__arrow"
-                        aria-label={`${patternLabel(path)} nach unten`}
+                        aria-label={`${label} nach unten`}
                         disabled={index === picked.length - 1}
                         onClick={() => reorder(index, index + 1)}
                       >
@@ -327,8 +363,8 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
                       <button
                         type="button"
                         className="icon-button"
-                        aria-label={`${patternLabel(path)} entfernen`}
-                        onClick={() => toggle(path)}
+                        aria-label={`${label} entfernen`}
+                        onClick={() => remove(entry.id)}
                       >
                         ✕
                       </button>
@@ -354,25 +390,27 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
             <div className="pattern-grid pattern-grid--compact">
               {visiblePatterns.length === 0 && <p className="hint">{loading ? 'Lade Muster …' : 'Keine Muster gefunden.'}</p>}
               {visiblePatterns.map((path) => {
-                const selected = picked.includes(path)
+                const count = picked.filter((entry) => entry.path === path).length
+                const label = patternLabel(path)
                 const folder = patternFolder(path)
                 return (
                   <button
                     key={path}
                     type="button"
-                    className={`pattern-card${selected ? ' pattern-card--on' : ''}`}
-                    aria-pressed={selected}
-                    onClick={() => toggle(path)}
+                    className={`pattern-card${count > 0 ? ' pattern-card--on' : ''}`}
+                    aria-pressed={count > 0}
+                    aria-label={`${label} hinzufügen${count > 0 ? `, ${count} in der Playlist` : ''}`}
+                    onClick={() => add(path)}
                   >
                     <span className="pattern-card__cover">
-                      <PatternThumb client={client} path={path} size={72} label={`Muster ${patternLabel(path)}`} />
-                      {selected && (
+                      <PatternThumb client={client} path={path} size={72} label={`Muster ${label}`} />
+                      {count > 0 && (
                         <span className="pattern-card__check" aria-hidden="true">
-                          ✓
+                          {count > 1 ? `${count}×` : '✓'}
                         </span>
                       )}
                     </span>
-                    <span className="pattern-card__name">{patternLabel(path)}</span>
+                    <span className="pattern-card__name">{label}</span>
                     {folder && <span className="pattern-card__folder">{folder}</span>}
                   </button>
                 )
@@ -384,22 +422,18 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
         {step === 3 && (
           <>
             <p className="hint">Diese Einstellungen liegen in der Playlist-Datei und gelten nur fuer diesen Ablauf.</p>
-            <label className="studio-check">
-              <input
-                type="checkbox"
-                checked={settings.shuffle}
-                onChange={(event) => setSettings((current) => ({ ...current, shuffle: event.target.checked }))}
-              />
-              Muster in zufälliger Reihenfolge (Shuffle)
-            </label>
-            <label className="studio-check">
-              <input
-                type="checkbox"
-                checked={settings.repeat}
-                onChange={(event) => setSettings((current) => ({ ...current, repeat: event.target.checked }))}
-              />
-              Endlos wiederholen (Repeat)
-            </label>
+            <Toggle
+              className="studio-check"
+              checked={settings.shuffle}
+              onChange={(checked) => setSettings((current) => ({ ...current, shuffle: checked }))}
+              label="Muster in zufälliger Reihenfolge (Shuffle)"
+            />
+            <Toggle
+              className="studio-check"
+              checked={settings.repeat}
+              onChange={(checked) => setSettings((current) => ({ ...current, repeat: checked }))}
+              label="Endlos wiederholen (Repeat)"
+            />
             <label className="field">
               <span>Pause zwischen Mustern (Sekunden)</span>
               <input
@@ -413,14 +447,12 @@ export function PlaylistDialog({ client, mode, filename, onClose, onSaved }: Pla
                 }
               />
             </label>
-            <label className="studio-check">
-              <input
-                type="checkbox"
-                checked={settings.pauseFromStart}
-                onChange={(event) => setSettings((current) => ({ ...current, pauseFromStart: event.target.checked }))}
-              />
-              Pause ab Musterstart rechnen
-            </label>
+            <Toggle
+              className="studio-check"
+              checked={settings.pauseFromStart}
+              onChange={(checked) => setSettings((current) => ({ ...current, pauseFromStart: checked }))}
+              label="Pause ab Musterstart rechnen"
+            />
             <label className="field">
               <span>Clean-Muster zwischen den Mustern</span>
               <select

@@ -602,6 +602,87 @@ code {
   margin-top: 10px;
 }
 
+/* Schnellwahl und gruppierte Feineinstellungen der Sand-Optik. */
+.sand-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.sand-preset {
+  flex: 1 1 auto;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 7px 10px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.sand-preset--on {
+  border-color: var(--accent);
+  background: rgba(255, 215, 73, 0.14);
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.sand-selects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.sand-selects .field small {
+  display: block;
+  margin-top: 3px;
+  color: var(--dim);
+  font-size: 0.68rem;
+  line-height: 1.35;
+}
+
+.sand-group {
+  border-top: 1px solid var(--line);
+  padding: 8px 0 4px;
+}
+
+.sand-group > summary {
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+
+.sand-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sand-group > summary::before {
+  content: '▸ ';
+  color: var(--accent);
+}
+
+.sand-group[open] > summary::before {
+  content: '▾ ';
+}
+
+.sand-switches {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (max-width: 430px) {
+  .sand-selects {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (min-width: 36rem) {
   .sandbed-layout {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -805,6 +886,24 @@ code {
   color: var(--muted);
 }
 
+/* --- Zentrale Maschineneinstellungen ---------------------------------- */
+
+.machine-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.machine-fields .field:first-child {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 430px) {
+  .machine-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* --- Verbindungsmodi --------------------------------------------------- */
 
 .mode-list {
@@ -970,7 +1069,9 @@ code {
 
 .tab-bar__inner {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Vier Tabs: mit drei Spalten rutschte „Einstellungen" in eine zweite
+     Zeile und die hoehere Leiste verdeckte die Player-Leiste. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   max-width: 42rem;
   margin: 0 auto;
@@ -988,6 +1089,8 @@ code {
   color: var(--dim);
   font-size: 0.72rem;
   font-weight: 600;
+  /* „Einstellungen" ist laenger als eine schmale Tab-Spalte. */
+  overflow-wrap: anywhere;
   transition: background 0.15s, color 0.15s, transform 0.1s;
 }
 
@@ -1924,15 +2027,17 @@ code {
   right: -4px;
   bottom: -4px;
   display: flex;
+  min-width: 26px;
   height: 26px;
-  width: 26px;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 999px;
   background: var(--accent);
+  padding: 0 6px;
   color: #18181b;
-  font-size: 0.85rem;
+  font-size: 0.75rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
 }
 
@@ -2105,6 +2210,14 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.82rem;
+}
+
+/* Wiederholungen erhalten eine kleine Positionsanzeige (z. B. #2/3). */
+.sheet-row__count {
+  margin-left: 6px;
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Pfeile zum Sortieren (neben dem Greifen, auch ohne Drag bedienbar). */
@@ -3036,19 +3149,87 @@ code {
   gap: 10px;
 }
 
-.studio-check {
+/* Einheitlicher iOS-artiger Schalter (ui/Toggle.tsx). Die Klasse
+   `studio-check` bleibt als Alias erhalten, damit bestehende Panels denselben
+   Abstand wie frueher nativer Checkboxen bekommen. */
+.toggle {
   display: flex;
+  width: 100%;
   align-items: center;
-  gap: 8px;
-  font-size: 0.82rem;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.02);
+  padding: 9px 11px;
   color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
 }
 
-.studio-check input {
-  width: 1.1rem;
-  height: 1.1rem;
-  accent-color: var(--accent);
+.toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
+
+.toggle__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.toggle__copy strong {
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.toggle__copy small {
+  color: var(--dim);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.toggle__track {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border: 1px solid #3f3f46;
+  border-radius: 999px;
+  background: #27272a;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.toggle__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #e4e4e7;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.toggle[aria-checked='true'] .toggle__track {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.toggle[aria-checked='true'] .toggle__thumb {
+  transform: translateX(18px);
+  background: #18181b;
+}
+
+.studio-check {
+  margin-top: 12px;
+}
+
 .studio-file-info {
   font-size: 0.78rem;
   color: var(--dim);
@@ -3187,6 +3368,94 @@ code {
 /* Eigenentwicklung: eigenstaendiger Bereich mit Sicherheitsfreigabe, der
    bewusst deutlich von den normalen Bedien-Panels abgesetzt ist. */
 
+/* Eigenes Prototyptesting-Blatt: Checkliste oben, darunter aufklappbare
+   Gruppen. Gefährliche Abschnitte sind standardmäßig zu. */
+.test-intro {
+  border-color: rgba(255, 215, 73, 0.35);
+}
+
+.test-steps {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.test-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  padding: 9px 11px;
+}
+
+.test-steps__number {
+  flex: none;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.test-steps strong,
+.test-steps small {
+  display: block;
+}
+
+.test-steps strong {
+  font-size: 0.8rem;
+}
+
+.test-steps small {
+  margin-top: 2px;
+  color: var(--dim);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.test-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.test-section > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(24, 24, 27, 0.65);
+  padding: 11px 13px;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+
+.test-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.test-section > summary::after {
+  content: '＋';
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+
+.test-section[open] > summary::after {
+  content: '−';
+}
+
+.test-section > .hint {
+  margin: 0;
+}
+
 .test-panel {
   border-color: rgba(255, 215, 73, 0.28);
 }
@@ -3195,35 +3464,34 @@ code {
   margin-top: 0;
 }
 
-.test-arm {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+/* Rote Warnvariante des gemeinsamen Schalters: nur die Bewegungsfreigabe
+   nutzt sie. Die Sicherheit bleibt damit optisch von normalen Optionen
+   getrennt, obwohl alle Checkboxes jetzt Switches sind. */
+.toggle--danger,
+.toggle.test-arm {
   margin-top: 14px;
-  border: 1px solid rgba(248, 113, 113, 0.4);
+  border-color: rgba(248, 113, 113, 0.45);
   border-radius: 16px;
-  background: rgba(248, 113, 113, 0.08);
+  background: rgba(248, 113, 113, 0.09);
   padding: 12px;
   color: var(--text);
-  cursor: pointer;
 }
 
-.test-arm input {
-  margin-top: 3px;
-  accent-color: var(--accent);
+.toggle--danger .toggle__track,
+.toggle.test-arm .toggle__track {
+  border-color: rgba(248, 113, 113, 0.6);
+  background: #3f1919;
 }
 
-.test-arm strong {
-  display: block;
-  font-size: 0.85rem;
+.toggle--danger[aria-checked='true'] .toggle__track,
+.toggle.test-arm[aria-checked='true'] .toggle__track {
+  border-color: #ef4444;
+  background: #ef4444;
 }
 
-.test-arm small {
-  display: block;
-  margin-top: 3px;
-  font-size: 0.72rem;
-  line-height: 1.4;
-  color: var(--dim);
+.toggle--danger[aria-checked='true'] .toggle__thumb,
+.toggle.test-arm[aria-checked='true'] .toggle__thumb {
+  background: #fff;
 }
 
 .test-grid {

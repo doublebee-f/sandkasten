@@ -30,6 +30,18 @@ describe('Playlist-Helfer', () => {
     expect(content).toContain('/patterns/a.thr')
     expect(parsePlaylistContent(content)).toEqual(['/patterns/a.thr', '/patterns/b.thr'])
   })
+
+  it('erlaubt denselben Pfad mehrfach - auch nach dem Speichern', () => {
+    const content = buildPlaylistContent(['a.thr', 'a.thr', 'b.thr'])
+    const lines = content.match(/\/patterns\/a\.thr/g)
+
+    expect(lines).toHaveLength(2)
+    expect(parsePlaylistContent(content)).toEqual([
+      '/patterns/a.thr',
+      '/patterns/a.thr',
+      '/patterns/b.thr',
+    ])
+  })
 })
 
 describe('Muster-Tab', () => {

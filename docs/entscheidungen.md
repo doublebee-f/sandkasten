@@ -12,8 +12,11 @@ Kurzstatus fürs Meeting. Technische Details stehen in `architektur.md`,
 5. Erreichbarkeit über **mDNS `sandtisch.local`**; HTTP-Timeout 2000 ms mit Backoff, **kein API-Passwort**.
 6. **GPL-3.0 akzeptiert**, SD-Karte **16/32 GB FAT32**, Achsen **X = θ / Y = ρ**.
 7. `soft_limits: false` und **`ok` ≠ fertig** — fertig ist erst `state = Idle` in `/sand_status`.
-8. Prototyp: **Crash-Homing**, **Netzschalter als Not-Aus-Übergang**, **Standalone-AP** `192.168.0.1/app/` und ein **umfassender Testbereich** in den Einstellungen (siehe Nr. 3/6/17/18).
+8. Prototyp: **Crash-Homing**, **Netzschalter als Not-Aus-Übergang**, **Standalone-AP** `192.168.0.1/app/` und ein **umfassender Testbereich** im eigenen Tab (siehe Nr. 3/6/17/18/24).
 9. Die Web-App bietet nur **Mock** und **direkte URL**; Proxy-Modus und API-Passwortfeld sind entfernt (siehe Nr. 19).
+10. Der **Tischradius ist eine globale Maschineneinstellung**; Studio, Vorschauen und Export lesen denselben Wert (siehe Nr. 20).
+11. Eine Playlist darf **dasselbe Muster mehrfach** enthalten; das Dateiformat bleibt unverändert (siehe Nr. 21).
+12. Alle Bool-Optionen sind **iOS-artige Switches**, die Bewegungsfreigabe bleibt warnrot (siehe Nr. 22/23). Die Sand-Optik ist vollständig regelbar, ohne Firmware-Änderung (siehe Nr. 24).
 
 ## Noch offen
 
@@ -49,6 +52,12 @@ Es bleiben diese Meeting-Themen:
 | 17 | WLAN-Modus | **Standalone-AP** (`192.168.0.1`), kein Heimnetz-Fallback für den Prototyp; App unter `http://192.168.0.1/app/` | Team | 2026-11-23 | — |
 | 18 | Testumfang Prototyp | **Alles inkl. LEDs/Potis**: Web-App-Selbsttest und Hardware-Tests im Einstellungs-Tab; Bewegungen nur mit Freigabe und im Zustand `Idle`, Protokoll exportierbar. Ablauf in `testablauf.md` | Team | 2026-11-23 | hoch |
 | 19 | Verbindungsarten der App | **Nur Mock und direkte URL**; „Tisch über Proxy“ und das API-Passwortfeld werden entfernt. Der Vite-Proxy war nur für den Dev-Betrieb gegen den echten ESP32 ohne CORS nötig; der SD-Build liegt unter `/app/` auf derselben Origin. Das Firmware-Protokoll `$Sand/Password` / `X-Sand-Key` bleibt unverändert | Team | 2026-11-23 | — |
+
+| 20 | Tischradius als Maschineneinstellung | **Eine globale Einstellung** (`sandtisch.maschine.v1`) für Radius, `rho`-Maximum und Start-/Endpunkt. Studio übernimmt den Wert, alte Studio-Daten werden einmalig migriert; das `.thr`-Format bleibt unverändert, weil `rho` normiert ist | Team | 2026-11-24 | — |
+| 21 | Wiederholungen in Playlists | **Ein Muster darf beliebig oft in derselben Playlist stehen.** Die UI vergibt pro Eintrag eine eigene ID zum Entfernen; die `.txt`-Datei enthält weiterhin eine Pfadzeile pro Eintrag. Keine Änderung an Dateiformat, Mock oder Firmware | Team | 2026-11-24 | — |
+| 22 | Einheitliche Schalter | **Alle Checkboxes werden iOS-artige Switches** mit `role="switch"` (Studio, Werkzeugweg, Sand-Optionen, Playlist-Einstellungen). Reine Optik, keine Logikänderung | Team | 2026-11-24 | — |
+| 23 | Prototyptesting als eigenes Tab | Der Testbereich zieht aus den Einstellungen in ein **eigenes Tab „Test"** um: geführte Checkliste, sechs aufklappbare Gruppen, Statusübersicht und Protokollexport. Die Sicherheitslogik bleibt unverändert: Bewegungen nur nach expliziter Freigabe und im Zustand `Idle`, Referenzfahrt mit zweiter Bestätigung. Die Freigabe ist ein roter Switch | Team | 2026-11-24 | — |
+| 24 | Umfangreiche Sand-Optik | Der flache Stil-Store erhält **Presets, Paletten, Wall-/Kugelprofile, Licht-, Korn- und Feintuning-Werte** (Preview/Live getrennt, Rückfederung opt-in). Die Werkseinstellung entspricht exakt dem bisherigen Aussehen; alle Werte wirken nur in der Anzeige und bleiben im Browser. Statische Vorschauen und SD-PNG teilen sich den Renderer, ein späterer Stilwechsel ändert gecachte Bilder nicht retroaktiv | Team | 2026-11-24 | — |
 
 **Teilnehmer:** Team  
 **Datum:** 2026-11-23  

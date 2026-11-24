@@ -14,6 +14,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
+import { useMachineSettings } from '../hooks/useMachineSettings'
 import { buildToolpath } from '../pattern/studio/pipeline'
 import { loadStudioState } from '../pattern/studio/state'
 import { PatternLibrarySheet } from './PatternLibrarySheet'
@@ -44,9 +45,12 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
   /** Anzahl gespeicherter Muster/Playlists fuer die Kacheln. */
   const [counts, setCounts] = useState({ patterns: 0, playlists: 0 })
 
-  // Vorschau des aktuellen Studio-Inhalts (steht im localStorage).
-  const studio = useMemo(() => loadStudioState(), [studioVersion])
-  const toolpath = useMemo(() => buildToolpath(studio), [studio])
+  // Vorschau des aktuellen Studio-Inhalts (steht im localStorage). Der
+  // Tischradius kommt aus der zentralen Maschineneinstellung, damit eine
+  // Änderung in den Einstellungen die Kachel sofort aktualisiert.
+  const machine = useMachineSettings()
+  const studio = useMemo(() => loadStudioState(), [studioVersion, machine])
+  const toolpath = useMemo(() => buildToolpath({ ...studio, machine }), [studio, machine])
 
   const pointCount = toolpath.points.length
 
@@ -84,7 +88,7 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
         <div className="hub-tiles">
           <button type="button" className="hub-tile" onClick={() => setLibraryOpen(true)}>
             <span className="hub-tile__preview" aria-hidden="true">
-              <SandPreview vertices={toolpath.points} maxRadius={studio.machine.maxRadius} />
+              <SandPreview vertices={toolpath.points} maxRadius={machine.maxRadius} />
             </span>
             <span className="hub-tile__text">
               <strong>Muster</strong>

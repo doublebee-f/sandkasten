@@ -17,12 +17,14 @@
 // Layer anlegen und erst einen Schritt spaeter konfigurieren musste. Ein Klick
 // auf einen Layer oeffnet jetzt sofort dessen Form und Parameter. Die grosse
 // Vorschau bleibt oben fixiert, damit die Gesten auch auf dem Smartphone mit
-// dem Finger bedienbar sind; Maschinen-/Exporteinstellungen stehen unten.
+// dem Finger bedienbar sind; Export- und Laufoptionen stehen unten, die
+// Maschinenwerte zentral in den Einstellungen.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
+import { useMachineSettings } from '../hooks/useMachineSettings'
 import { cartesianToPolarPoints } from '../pattern/thrPreview'
 import {
   invalidatePattern,
@@ -42,9 +44,7 @@ import type { ShapeControl } from '../pattern/studio/registry'
 import { createLayer, createLayerId, loadStudioState, saveStudioState } from '../pattern/studio/state'
 import type {
   ConnectionMethod,
-  EndpointTarget,
   ExportSettings,
-  MachineSettings,
   ShapeState,
   ShapeType,
   StudioLayer,
@@ -53,6 +53,7 @@ import type {
 import { StudioPreview } from './StudioPreview'
 import type { LayerTransformPatch } from './StudioPreview'
 import { createPreviewImage } from './previewImage'
+import { Toggle } from './Toggle'
 import { useDragReorder } from './useDragReorder'
 
 interface PatternStudioProps {
@@ -76,12 +77,6 @@ const CLEAR_MODES: Array<{ value: ClearMode; label: string }> = [
 const CONNECTION_LABELS: Record<ConnectionMethod, string> = {
   line: 'direkt',
   perimeter: 'am Tischrand',
-}
-
-const ENDPOINT_LABELS: Record<EndpointTarget, string> = {
-  none: 'kein',
-  center: 'Mitte',
-  perimeter: 'Rand',
 }
 
 /** Technische Auswahlwerte auf deutsche Anzeigetexte abbilden. */
@@ -131,14 +126,12 @@ function ControlField({
   const raw = shape[control.key]
   if (control.checkbox) {
     return (
-      <label className="studio-check">
-        <input
-          type="checkbox"
-          checked={Boolean(raw)}
-          onChange={(event) => onChange(control.key, event.target.checked)}
-        />
-        <span>{control.label}</span>
-      </label>
+      <Toggle
+        className="studio-check"
+        checked={Boolean(raw)}
+        onChange={(checked) => onChange(control.key, checked)}
+        label={control.label}
+      />
     )
   }
 
@@ -386,9 +379,25 @@ function PolylineEditor({
 
 export function PatternStudio({ client, status, onChanged, onUploaded }: PatternStudioProps) {
   const [studio, setStudio] = useState<StudioState>(() => loadStudioState())
+  const machine = useMachineSettings()
   const [clear, setClear] = useState<ClearMode>('none')
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+
+  // Der Tischradius liegt jetzt in den Einstellungen. Das Studio übernimmt
+  // jede Änderung sofort, damit Vorschau, Export und Upload denselben Wert
+  // benutzen - ohne ein zweites Eingabefeld im Studio.
+  useEffect(() => {
+    setStudio((current) => {
+      const same =
+        current.machine.maxRadius === machine.maxRadius &&
+        current.machine.polarRhoMax === machine.polarRhoMax &&
+        current.machine.startPoint === machine.startPoint &&
+        current.machine.endPoint === machine.endPoint
+      return same ? current : { ...current, machine: { ...machine } }
+    })
+  }, [machine])
+
   // Jede Aenderung sofort sichern - wie im Studio, damit ein Tab-Wechsel oder
   // versehentliches Neuladen die Arbeit nicht verliert.
   useEffect(() => {
@@ -496,10 +505,6 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
     let layer: StudioLayer = { ...active, shape }
     if (!model.fixedSize) layer = updateLayerAspect(layer, studio.machine)
     patchLayer(active.id, () => layer)
-  }
-
-  function patchMachine(patch: Partial<MachineSettings>) {
-    setStudio((current) => ({ ...current, machine: { ...current.machine, ...patch } }))
   }
 
   function patchExport(patch: Partial<ExportSettings>) {
@@ -720,62 +725,15 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
             </label>
 
             <div className="studio-section-head studio-section-head--small">
-              <h3>Maschine</h3>
+              <h3>Export & Lauf</h3>
             </div>
 
+            <p className="hint">
+              Tischradius und Maschinenwerte stehen jetzt zentral unter <strong>Einstellungen → Maschine</strong>
+              (aktuell {machine.maxRadius} mm). Das Studio übernimmt sie automatisch.
+            </p>
+
             <div className="studio-fields">
-              <label className="field">
-                <span>Tischradius (mm)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={100000}
-                  step={1}
-                  value={studio.machine.maxRadius}
-                  onChange={(event) => patchMachine({ maxRadius: Number(event.target.value) || 1 })}
-                />
-              </label>
-              <label className="field">
-                <span className="field__row">
-                  <span>rho-Maximum</span>
-                  <strong>{studio.machine.polarRhoMax.toFixed(2)}</strong>
-                </span>
-                <input
-                  className="range"
-                  type="range"
-                  min={0.01}
-                  max={1}
-                  step={0.01}
-                  value={studio.machine.polarRhoMax}
-                  onChange={(event) => patchMachine({ polarRhoMax: Number(event.target.value) })}
-                />
-              </label>
-              <label className="field">
-                <span>Startpunkt</span>
-                <select
-                  value={studio.machine.startPoint}
-                  onChange={(event) => patchMachine({ startPoint: event.target.value as EndpointTarget })}
-                >
-                  {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Endpunkt</span>
-                <select
-                  value={studio.machine.endPoint}
-                  onChange={(event) => patchMachine({ endPoint: event.target.value as EndpointTarget })}
-                >
-                  {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
               <label className="field">
                 <span>Vor dem Muster wischen (Clear)</span>
                 <select value={clear} onChange={(event) => setClear(event.target.value as ClearMode)}>
@@ -788,14 +746,12 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
               </label>
             </div>
 
-            <label className="studio-check">
-              <input
-                type="checkbox"
-                checked={studio.export.reverse}
-                onChange={(event) => patchExport({ reverse: event.target.checked })}
-              />
-              <span>Werkzeugweg umdrehen (innen/außen tauschen)</span>
-            </label>
+            <Toggle
+              className="studio-check"
+              checked={studio.export.reverse}
+              onChange={(checked) => patchExport({ reverse: checked })}
+              label="Werkzeugweg umdrehen (innen/außen tauschen)"
+            />
 
             <details className="thr-panel studio-preview-panel">
               <summary>Dateianfang anzeigen</summary>

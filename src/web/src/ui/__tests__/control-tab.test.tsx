@@ -71,4 +71,19 @@ describe('ControlTab', () => {
     expect(html).not.toContain('sheet-backdrop')
     expect(html).not.toContain('aria-modal="true"')
   })
+
+  it('bietet Presets, Auswahlen und Switches fuer die Sand-Optik an', () => {
+    const html = render()
+
+    expect(html).toContain('sand-presets')
+    expect(html).toContain('Kontrastreich')
+    expect(html).toContain('Sandfarbe')
+    expect(html).toContain('Wall-Profil')
+    expect(html).toContain('Lichtrichtung')
+    expect(html).toContain('Rückfederung')
+    // Alle Bool-Optionen sind iOS-artige Switches mit ARIA-Semantik.
+    expect(html).toContain('role="switch"')
+    expect(html).toContain('toggle__track')
+    expect(html).not.toContain('type="checkbox"')
+  })
 })

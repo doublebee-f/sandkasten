@@ -10,7 +10,9 @@ import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
 import type { ConnectionMode, ConnectionSettings } from '../connection'
-import { TestPanel } from './TestPanel'
+import { useMachineSettings } from '../hooks/useMachineSettings'
+import { MACHINE_RADIUS_RANGE, resetMachineSettings, setMachineSettings } from '../machineSettings'
+import type { EndpointTarget } from '../pattern/studio/types'
 
 interface SettingsTabProps {
   settings: ConnectionSettings
@@ -36,6 +38,12 @@ const MODES: Array<{ value: ConnectionMode; label: string; hint: string }> = [
   },
 ]
 
+const ENDPOINT_LABELS: Record<EndpointTarget, string> = {
+  none: 'kein',
+  center: 'Mitte',
+  perimeter: 'Rand',
+}
+
 function stateTone(state: string): string {
   if (state === 'Idle') return 'idle'
   if (state === 'Hold') return 'hold'
@@ -56,6 +64,7 @@ export function SettingsTab({
 }: SettingsTabProps) {
   const [probe, setProbe] = useState<string | null>(null)
   const [probing, setProbing] = useState(false)
+  const machine = useMachineSettings()
 
   async function testConnection() {
     setProbing(true)
@@ -138,6 +147,80 @@ export function SettingsTab({
         )}
       </div>
 
+      {/* Zentrale Maschinenwerte: früher stand der Radius im Musterstudio.
+          Studio, Vorschauen und `.thr`-Export lesen alle diesen Store. */}
+      <div className="panel">
+        <div className="panel-heading">
+          <h2 className="panel-title">Maschine</h2>
+          <span className="chip">{machine.maxRadius} mm Radius</span>
+        </div>
+
+        <div className="machine-fields">
+          <label className="field">
+            <span>Tischradius (mm)</span>
+            <input
+              type="number"
+              min={MACHINE_RADIUS_RANGE.min}
+              max={MACHINE_RADIUS_RANGE.max}
+              step={MACHINE_RADIUS_RANGE.step}
+              value={machine.maxRadius}
+              onChange={(event) => setMachineSettings({ maxRadius: Number(event.target.value) })}
+            />
+            <small>Gilt für das Musterstudio, alle Vorschauen und den `.thr`-Export.</small>
+          </label>
+
+          <label className="field">
+            <span className="field__row">
+              <span>rho-Maximum</span>
+              <strong>{machine.polarRhoMax.toFixed(2)}</strong>
+            </span>
+            <input
+              className="range"
+              type="range"
+              min={0.01}
+              max={1}
+              step={0.01}
+              value={machine.polarRhoMax}
+              onChange={(event) => setMachineSettings({ polarRhoMax: Number(event.target.value) })}
+            />
+          </label>
+
+          <label className="field">
+            <span>Startpunkt</span>
+            <select
+              value={machine.startPoint}
+              onChange={(event) => setMachineSettings({ startPoint: event.target.value as EndpointTarget })}
+            >
+              {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="field">
+            <span>Endpunkt</span>
+            <select
+              value={machine.endPoint}
+              onChange={(event) => setMachineSettings({ endPoint: event.target.value as EndpointTarget })}
+            >
+              {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="button-row">
+          <button type="button" className="touch-button" onClick={resetMachineSettings}>
+            Maschinen-Werkseinstellung
+          </button>
+        </div>
+      </div>
+
       <div className="panel">
         <div className="panel-heading">
           <h2 className="panel-title">Tisch & Firmware</h2>
@@ -190,16 +273,6 @@ export function SettingsTab({
 
         {error && <p className="notice notice--error">{error}</p>}
       </div>
-
-      {/* Umfangreicher Hardware-/App-Testbereich (eigene Sicherheitsfreigabe). */}
-      <TestPanel
-        client={client}
-        status={status}
-        error={error}
-        baseUrl={baseUrl}
-        mode={settings.mode}
-        refresh={refresh}
-      />
 
       <details className="panel thr-panel">
         <summary>Hinweise zum Betrieb</summary>

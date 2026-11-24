@@ -84,6 +84,19 @@ describe('Hardware-Testbereich', () => {
     expect(html).toContain('Potis 5 s beobachten')
   })
 
+  it('fuehrt durch das Prototyptesting mit Abschnitten und rotem Freigabe-Switch', () => {
+    const html = render(status)
+
+    expect(html).toContain('Prototyptesting')
+    expect(html).toContain('test-steps')
+    expect(html.match(/class="test-section/g)).toHaveLength(6)
+    expect(html).toContain('01 · Freigabe &amp; Status')
+    expect(html).toContain('06 · App-Selbsttest &amp; Protokoll')
+    expect(html).toContain('role="switch"')
+    expect(html).toContain('toggle--danger')
+    expect(html).toContain('aria-checked="false"')
+  })
+
   it('zeigt den Offline-Zustand, wenn kein Status vorliegt', () => {
     const html = render(null, 'keine Verbindung')
 

@@ -42,6 +42,7 @@ import {
   livePlowRadius,
   paintSandBed,
   plowFraction,
+  relaxSandField,
   renderSandField,
   resetSandField,
   sandPoint,
@@ -460,18 +461,28 @@ export function SandBed({
         return
       }
 
+      // Optionales Verblassen alter Furchen (Standard 0 = Furche bleibt).
+      if (relaxSandField(field, delta)) dirtyRef.current = true
+
       const difference = target - shownRef.current
       if (difference <= 0) {
-        rafRef.current = null
+        // Bei eingeschalteter Rückfederung weiterzeichnen, bis das Feld wieder
+        // eben ist - sonst die Animation beenden.
+        if (sandStyle.relaxation > 0 && dirtyRef.current) {
+          draw()
+          rafRef.current = requestAnimationFrame(frame)
+        } else {
+          rafRef.current = null
+        }
         return
       }
       if (difference < 0.0005) {
         shownRef.current = target
       } else {
-        // Kurzes exponentielles Nachziehen nur fuer den Sandfortschritt.
-        // `useSmoothProgress` glättet den Status schon; eine zweite, lange
-        // Glättung würde die Spur hinter der echten Kugel herziehen.
-        shownRef.current += difference * (1 - Math.exp(-delta / 0.06))
+        // Exponentielles Nachziehen nur fuer den Sandfortschritt; die Zeit-
+        // konstante ist ein Stilwert. `useSmoothProgress` glättet den Status
+        // schon, eine zweite lange Glättung zöge die Spur hinterher.
+        shownRef.current += difference * (1 - Math.exp(-delta / sandStyle.followTau))
       }
 
       draw()
@@ -484,7 +495,7 @@ export function SandBed({
     }
 
     draw()
-    if (mode === 'points' && !held && shownRef.current < target) {
+    if (!held && ((mode === 'points' && shownRef.current < target) || sandStyle.relaxation > 0)) {
       rafRef.current = requestAnimationFrame(frame)
     }
 

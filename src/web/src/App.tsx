@@ -4,8 +4,8 @@
 // angelehnt:
 //   Quelle: original-source/myversion_app_firmware/sandtisch_projekt/_2_Software/_2_Frontend/src/App.svelte
 //   Quelle: original-source/myversion_app_firmware/sandtisch_projekt/_2_Software/_2_Frontend/src/lib/components/BottomNavigation.svelte
-// Uebernommen: mobile max-w-2xl-Buehne, drei Tabs, feste Navigation und
-// Player-Leiste, dunkle Zinc-/Sand-Palette.
+// Uebernommen: mobile max-w-2xl-Buehne, feste Navigation und Player-Leiste,
+// dunkle Zinc-/Sand-Palette. Angepasst: vier Tabs (inkl. Prototyptesting).
 // Angepasst: React statt Svelte; unser TableClient und der M1-Funktionsumfang
 // (Spirale, Upload, Start/Stop/Pause, Status, Geschwindigkeit). Die Tabs bleiben
 // eingehangen, damit Formularwerte beim Wechsel nicht verloren gehen.
@@ -22,6 +22,7 @@ import { PatternTab } from './ui/PatternTab'
 import { PlayerBar } from './ui/PlayerBar'
 import { SettingsTab } from './ui/SettingsTab'
 import { StartIntro } from './ui/StartIntro'
+import { TestTab } from './ui/TestTab'
 
 export function App() {
   const [settings, setSettings] = useState<ConnectionSettings>(() => loadSettings())
@@ -53,6 +54,16 @@ export function App() {
               status={status}
               error={error}
               lastUpdated={lastUpdated}
+              refresh={refresh}
+            />
+          </div>
+          <div className={activeTab === 'test' ? undefined : 'is-hidden'}>
+            <TestTab
+              client={client}
+              status={status}
+              error={error}
+              baseUrl={baseUrl}
+              mode={settings.mode}
               refresh={refresh}
             />
           </div>

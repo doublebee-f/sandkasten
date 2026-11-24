@@ -5,17 +5,20 @@
 // Ausserdem darf das Hoehenfeld beim Pfluegen nur lokal veraendern und muss
 // sich beim Musterwechsel vollstaendig einebnen lassen.
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { sampleThrPoints } from '../../pattern/thrPreview'
 import {
+  ballPixelRadius,
   createSandField,
   drawPositionDebug,
+  drawSteelBall,
   fieldResolution,
   livePlowRadius,
   plowFraction,
   plowSegment,
   previewFieldResolution,
   previewPlowRadius,
+  relaxSandField,
   renderSandField,
   resetSandField,
   sandPoint,
@@ -23,6 +26,10 @@ import {
   thrPointAt,
 } from '../sandRender'
 import { resetSandStyle, setSandStyle } from '../sandStyle'
+
+// Jeder Test soll mit der Werkseinstellung starten, auch wenn er den Stil
+// zwischendurch aendert (Presets und Regler sind ein gemeinsamer Store).
+afterEach(() => resetSandStyle())
 
 describe('sandPoint', () => {
   it('legt theta = 0 nach oben (Firmware-Konvention)', () => {
@@ -271,5 +278,167 @@ describe('Supersampling der statischen Vorschau', () => {
     expect(field.height[528 * n + 528]).toBeLessThan(0.35)
     // ... dazwischen liegt Sand (beim alten Radius 0.028 waere es eine Furche).
     expect(field.height[520 * n + 520]).toBeGreaterThan(0.5)
+  })
+
+  it('laesst Ueberabtastung und Feldmaximum einstellen', () => {
+    resetSandStyle()
+    expect(previewFieldResolution(500)).toBe(1000)
+
+    setSandStyle({ previewSupersample: 1 })
+    expect(previewFieldResolution(500)).toBe(500)
+
+    setSandStyle({ previewSupersample: 3, previewFieldMax: 512 })
+    expect(previewFieldResolution(500)).toBe(512)
+  })
+
+  it('skaliert Linienbreiten von Live-Bett und Vorschau getrennt', () => {
+    resetSandStyle()
+    const preview = previewPlowRadius(1024)
+    const live = livePlowRadius(220)
+
+    setSandStyle({ previewLineFactor: 2, liveLineFactor: 0.5 })
+
+    expect(previewPlowRadius(1024)).toBeCloseTo(preview * 2)
+    expect(livePlowRadius(220)).toBeCloseTo(live * 0.5)
+  })
+})
+
+describe('Feineinstellungen des Sand-Stils', () => {
+  it('laesst die Staerke des Sandkorns einstellen', () => {
+    expect(Array.from(createSandField(24).grain).some((value) => value !== 0)).toBe(true)
+
+    setSandStyle({ grainStrength: 0 })
+    expect(Array.from(createSandField(24).grain).every((value) => value === 0)).toBe(true)
+  })
+
+  it('aendert die Sandfarbe ueber die Palette', () => {
+    setSandStyle({ grainStrength: 0 })
+    const warm = renderSandField(createSandField(16))
+    setSandStyle({ grainStrength: 0, palette: 'neutral' })
+    const neutral = renderSandField(createSandField(16))
+
+    expect(Array.from(warm.slice(0, 3))).not.toEqual(Array.from(neutral.slice(0, 3)))
+  })
+
+  it('wendet Farbsaettigung und Tonwertkurve auf das Bild an', () => {
+    const spread = (pixels: Uint8ClampedArray): number =>
+      Math.max(pixels[0], pixels[1], pixels[2]) - Math.min(pixels[0], pixels[1], pixels[2])
+
+    setSandStyle({ grainStrength: 0, colorGain: 0.5 })
+    const pale = renderSandField(createSandField(16))
+    setSandStyle({ grainStrength: 0, colorGain: 1.5 })
+    const rich = renderSandField(createSandField(16))
+    expect(spread(rich)).toBeGreaterThan(spread(pale))
+
+    setSandStyle({ grainStrength: 0, toneGamma: 1 })
+    const normal = renderSandField(createSandField(16))
+    setSandStyle({ grainStrength: 0, toneGamma: 0.6 })
+    const lifted = renderSandField(createSandField(16))
+    expect(lifted[0]).toBeGreaterThan(normal[0])
+  })
+
+  it('wandert die Relief-Schattierung mit der Lichtrichtung', () => {
+    const shadeAt = (angle: number): number => {
+      setSandStyle({ grainStrength: 0, lightAngle: angle })
+      const field = createSandField(16)
+      // Eine einzelne Vertiefung: bei Licht von oben links liegt sie im Schatten.
+      field.height[4 * 16 + 4] = 0.2
+      return renderSandField(field)[(4 * 16 + 4) * 4]
+    }
+
+    expect(shadeAt(315)).toBeLessThan(shadeAt(135))
+  })
+
+  it('aendert Furchenrand und Wallprofil die Form der Spur', () => {
+    const center = 24.5 / 48
+    const heightAt = (patch: Parameters<typeof setSandStyle>[0]): number => {
+      setSandStyle(patch)
+      const field = createSandField(48)
+      stampBall(field, center, center, 0.05)
+      return field.height[24 * 48 + 26]
+    }
+
+    expect(heightAt({ grooveEdge: 0.3 })).toBeGreaterThan(heightAt({ grooveEdge: 0 }))
+
+    const rimHeight = (profile: 'sinus' | 'spitz'): number => {
+      setSandStyle({ rimProfile: profile })
+      const field = createSandField(48)
+      stampBall(field, center, center, 0.05)
+      return field.height[24 * 48 + 28]
+    }
+    expect(rimHeight('sinus')).toBeGreaterThan(rimHeight('spitz'))
+  })
+
+  it('loest den Wall unabhaengig von der Furchenstaerke ein', () => {
+    const center = 24.5 / 48
+    const heightAt = (rimStrength: number): number => {
+      setSandStyle({ rimStrength })
+      const field = createSandField(48)
+      stampBall(field, center, center, 0.05)
+      return field.height[24 * 48 + 28]
+    }
+
+    expect(heightAt(1)).toBeGreaterThan(heightAt(0.1))
+  })
+
+  it('laesst alte Furchen nur mit eingeschalteter Rueckfederung verblassen', () => {
+    setSandStyle({ relaxation: 0 })
+    const field = createSandField(32)
+    stampBall(field, 16.5 / 32, 16.5 / 32, 0.06)
+    const before = field.height[16 * 32 + 16]
+
+    expect(relaxSandField(field, 1)).toBe(false)
+    setSandStyle({ relaxation: 0.02 })
+    expect(relaxSandField(field, 1)).toBe(true)
+
+    const after = field.height[16 * 32 + 16]
+    expect(after).toBeGreaterThan(before)
+    expect(after).toBeLessThan(0.5)
+  })
+})
+
+describe('Kugel-Darstellung', () => {
+  /** Minimaler Canvas-Ersatz: zeichnet nur, was fuer den Stil entscheidend ist. */
+  function fakeBallContext() {
+    const calls: string[] = []
+    const ctx = {
+      beginPath: () => undefined,
+      ellipse: () => calls.push('ellipse'),
+      arc: () => calls.push('arc'),
+      fill: () => calls.push('fill'),
+      stroke: () => calls.push('stroke'),
+      createRadialGradient: () => {
+        calls.push('gradient')
+        return { addColorStop: () => undefined }
+      },
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 0,
+    }
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, calls }
+  }
+
+  it('folgt der gewaehlten Kugelgroesse und Zeichenart', () => {
+    const radius = ballPixelRadius(1000)
+    setSandStyle({ ballRadius: 2 })
+    expect(ballPixelRadius(1000)).toBeCloseTo(radius * 2)
+    resetSandStyle()
+
+    const off = fakeBallContext()
+    setSandStyle({ ballStyle: 'aus' })
+    drawSteelBall(off.ctx, 50, 50, 10)
+    expect(off.calls).toEqual([])
+
+    const flat = fakeBallContext()
+    setSandStyle({ ballStyle: 'flach' })
+    drawSteelBall(flat.ctx, 50, 50, 10)
+    expect(flat.calls).not.toContain('gradient')
+    expect(flat.calls).toContain('stroke')
+
+    const metal = fakeBallContext()
+    resetSandStyle()
+    drawSteelBall(metal.ctx, 50, 50, 10)
+    expect(metal.calls).toContain('gradient')
+    expect(metal.calls).toContain('ellipse')
   })
 })

@@ -16,6 +16,7 @@ import type { ConnectionMode } from '../connection'
 import { makeTestPattern, runAppSelfTests, TEST_PATTERN_FILE, TEST_PATTERN_PATH } from '../diagnostics/selfTest'
 import type { SelfTestResult } from '../diagnostics/selfTest'
 import { effectLabel } from './ledOptions'
+import { Toggle } from './Toggle'
 
 interface TestPanelProps {
   client: TableClient
@@ -71,6 +72,16 @@ const LOG_LABELS: Record<LogSource, string> = {
   log: 'Laufendes Log',
   coredump: 'Crash-Report',
 }
+
+/** Kurze Checkliste über dem eigentlichen Testbereich. */
+const TEST_STEPS: Array<{ title: string; detail: string }> = [
+  { title: 'Freigabe', detail: 'Sandbett leeren, Not-Aus erreichbar halten, dann Bewegung freigeben.' },
+  { title: 'Verbindung', detail: 'Latenz und API-Routen prüfen, bevor mechanisch etwas passiert.' },
+  { title: 'Homing', detail: 'Offset setzen, Referenzfahrt vorbereiten und θ/ρ danach ablesen.' },
+  { title: 'LED & Potis', detail: 'Effekte ansehen und die beiden Potis 5 Sekunden beobachten.' },
+  { title: 'SD-Karte', detail: 'Muster, Playlists und die drei Clear-Dateien kontrollieren.' },
+  { title: 'Protokoll', detail: 'Selbsttest ausführen und das Ergebnis als Textdatei exportieren.' },
+]
 
 function timeNow(): string {
   return new Date().toLocaleTimeString('de-DE')
@@ -400,7 +411,35 @@ export function TestPanel({ client, status, error, baseUrl, mode, refresh }: Tes
 
   return (
     <>
-      <div className="panel test-panel">
+      <div className="panel test-intro">
+        <div className="panel-heading">
+          <h2 className="panel-title">Prototyptesting</h2>
+          <span className={`chip ${online ? 'good' : 'bad'}`}>{state}</span>
+        </div>
+        <p className="hint">
+          Der Testbereich ist vom Normalbetrieb getrennt. Arbeite die Punkte unten in dieser Reihenfolge ab;
+          jede Gruppe lässt sich aufklappen. Bewegende Aktionen bleiben erst nach Freigabe und nur im Zustand{' '}
+          <em>Idle</em> aktiv.
+        </p>
+        <ol className="test-steps">
+          {TEST_STEPS.map((step, index) => (
+            <li key={step.title}>
+              <span className="test-steps__number">{String(index + 1).padStart(2, '0')}</span>
+              <span>
+                <strong>{step.title}</strong>
+                <small>{step.detail}</small>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <details className="test-section" open>
+        <summary>
+          <span>01 · Freigabe & Status</span>
+          <span className="chip">vor jeder Bewegung</span>
+        </summary>
+        <div className="panel test-panel">
         <div className="panel-heading">
           <h2 className="panel-title">Hardware-Testbereich</h2>
           <span className={`chip ${online ? 'good' : 'bad'}`}>{state}</span>
@@ -410,13 +449,14 @@ export function TestPanel({ client, status, error, baseUrl, mode, refresh }: Tes
           und Mittelanschlag prüfen. Die Firmware begrenzt den Weg nicht (`soft_limits: false`).
         </p>
         {error && <p className="notice notice--error">{error}</p>}
-        <label className="test-arm">
-          <input type="checkbox" checked={armed} onChange={(event) => setArmed(event.target.checked)} />
-          <span>
-            <strong>Bewegung freigeben</strong>
-            <small>Erst nach dieser Freigabe sind Jog, Homing, Goto und Musterstart aktiv.</small>
-          </span>
-        </label>
+        <Toggle
+          className="test-arm"
+          danger
+          checked={armed}
+          onChange={setArmed}
+          label="Bewegung freigeben"
+          description="Erst nach dieser Freigabe sind Jog, Homing, Goto und Musterstart aktiv."
+        />
         <dl className="facts">
           <dt>Maschine</dt>
           <dd>{status ? `${status.hostname || '–'} · ${status.fw}` : 'nicht erreichbar'}</dd>
@@ -451,9 +491,19 @@ export function TestPanel({ client, status, error, baseUrl, mode, refresh }: Tes
           </button>
         </div>
         {!armed && <p className="hint">Bewegungsaktionen sind aktuell gesperrt.</p>}
-      </div>
+        </div>
+      </details>
 
-      <div className="panel test-panel">
+      <details className="test-section" open>
+        <summary>
+          <span>02 · Verbindung & Protokolle</span>
+          <span className="chip">rein lesend</span>
+        </summary>
+        <p className="hint">
+          Zuerst prüfen, ob der Tisch antwortet und alle Routen erreichbar sind. Logs können anschließend
+          kopiert oder exportiert werden.
+        </p>
+        <div className="panel test-panel">
         <div className="panel-heading">
           <h2 className="panel-title">Verbindung & Protokolle</h2>
         </div>
@@ -504,8 +554,18 @@ export function TestPanel({ client, status, error, baseUrl, mode, refresh }: Tes
           </>
         )}
       </div>
+      </details>
 
-      <div className="panel test-panel">
+      <details className="test-section">
+        <summary>
+          <span>03 · Homing & Bewegung</span>
+          <span className="chip">Freigabe nötig · nur Idle</span>
+        </summary>
+        <p className="hint">
+          Erst die Firmenwerte lesen, dann die Referenzfahrt vorbereiten. Jog und Goto bewegen die Motoren direkt;
+          kleine Schritte und niedriger Vorschub sind Absicht.
+        </p>
+        <div className="panel test-panel">
         <div className="panel-heading">
           <h2 className="panel-title">Homing & Bewegung</h2>
           <span className="chip">nur bei Idle</span>
@@ -632,8 +692,18 @@ export function TestPanel({ client, status, error, baseUrl, mode, refresh }: Tes
           </button>
         </div>
       </div>
+      </details>
 
-      <div className="panel test-panel">
+      <details className="test-section" open>
+        <summary>
+          <span>04 · LEDs & Potis</span>
+          <span className="chip">optisch & analog</span>
+        </summary>
+        <p className="hint">
+          Die LEDs lassen sich ohne Bewegungsfreigabe testen. Während der Poti-Beobachtung die beiden Regler
+          drehen – die Firmware meldet indirekt Helligkeit und Feed-Override.
+        </p>
+        <div className="panel test-panel">
         <div className="panel-heading">
           <h2 className="panel-title">LEDs & Potis</h2>
           <span className="chip">
@@ -704,8 +774,18 @@ export function TestPanel({ client, status, error, baseUrl, mode, refresh }: Tes
           </p>
         )}
       </div>
+      </details>
 
-      <div className="panel test-panel">
+      <details className="test-section">
+        <summary>
+          <span>05 · SD-Karte & Testmuster</span>
+          <span className="chip">Dateien</span>
+        </summary>
+        <p className="hint">
+          Prüfe die Clear-Dateien, bevor du Playlists mit Clear-Modi verwendest. Das Testmuster wird bewusst mit
+          <code> clear=none</code> gestartet.
+        </p>
+        <div className="panel test-panel">
         <div className="panel-heading">
           <h2 className="panel-title">SD-Karte & Testmuster</h2>
           {sdCheck && <span className="chip">{sdCheck.patterns} Muster</span>}
@@ -732,8 +812,18 @@ export function TestPanel({ client, status, error, baseUrl, mode, refresh }: Tes
         )}
         <p className="hint">Testmuster: <code>{TEST_PATTERN_PATH}</code>, Start immer mit <code>clear=none</code>.</p>
       </div>
+      </details>
 
-      <div className="panel test-panel">
+      <details className="test-section" open>
+        <summary>
+          <span>06 · App-Selbsttest & Protokoll</span>
+          <span className="chip">{log.length} Ereignisse</span>
+        </summary>
+        <p className="hint">
+          Der Selbsttest prüft nur die Browser-App. Das exportierte Protokoll enthält zusätzlich alle
+          Firmware-Routen und Ereignisse der Sitzung.
+        </p>
+        <div className="panel test-panel">
         <div className="panel-heading">
           <h2 className="panel-title">App-Selbsttest & Protokoll</h2>
         </div>
@@ -766,6 +856,7 @@ export function TestPanel({ client, status, error, baseUrl, mode, refresh }: Tes
           </ul>
         )}
       </div>
+      </details>
 
       {log.length > 0 && (
         <details className="panel thr-panel">

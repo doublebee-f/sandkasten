@@ -7,8 +7,12 @@
 //
 // Angepasst: eigener Schluessel, damit unsere App und das Studio sich nicht
 // gegenseitig ueberschreiben; zusaetzlich wird ein gespeicherter Zustand
-// gegen das aktuelle Formverzeichnis geprueft.
+// gegen das aktuelle Formverzeichnis geprueft. Der Tischradius kam aus dem
+// Studio-Formular und ist jetzt eine globale Maschineneinstellung
+// (`src/web/src/machineSettings.ts`); beim Laden wird sie in den Studio-State
+// übernommen, damit Pipeline und Export unverändert damit arbeiten können.
 
+import { getMachineSettings } from '../../machineSettings'
 import { shapeModels } from './registry'
 import { DEFAULT_MACHINE, normalizeLayer } from './pipeline'
 import type { EndpointTarget, MachineSettings, ShapeType, StudioLayer, StudioState } from './types'
@@ -53,7 +57,7 @@ export function createDefaultState(): StudioState {
   const layer = createLayer('wiper', 'Spirale')
   layer.shape = { wiperType: 'Spiral', wiperSize: 12.5, wiperAngleDeg: 15 }
   return {
-    machine: { ...DEFAULT_MACHINE },
+    machine: { ...getMachineSettings() },
     export: { fileName: 'sandtisch-muster', reverse: false },
     layers: [layer],
     activeId: layer.id,
@@ -104,7 +108,11 @@ export function loadStudioState(): StudioState {
     if (typeof localStorage === 'undefined') return createDefaultState()
     const saved = localStorage.getItem(STORAGE_KEY)
     if (!saved) return createDefaultState()
-    return normalizeStudioState(JSON.parse(saved)) ?? createDefaultState()
+    const normalized = normalizeStudioState(JSON.parse(saved)) ?? createDefaultState()
+    // Der Radius (und die übrigen Maschinenwerte) kommen jetzt aus der
+    // zentralen Einstellung - auch wenn im Studio-State noch ein alter Wert
+    // stand. Alte gespeicherte Layer bleiben davon unberührt.
+    return { ...normalized, machine: { ...getMachineSettings() } }
   } catch {
     return createDefaultState()
   }

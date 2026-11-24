@@ -1,8 +1,9 @@
 # Testablauf für den Prototyp (erste Inbetriebnahme)
 
 Dieses Dokument beschreibt, wie der Sandtisch morgen mit dem neuen
-**Hardware-Testbereich** in den Einstellungen der Web-App geprüft wird. Der
-Testbereich selbst liegt in `src/web/src/ui/TestPanel.tsx`; die einzelnen
+**Hardware-Testbereich** im eigenen Tab **Test** der Web-App geprüft wird. Der
+Testbereich selbst liegt in `src/web/src/ui/TestPanel.tsx` und wird von
+`src/web/src/ui/TestTab.tsx` eingebunden; die einzelnen
 Routen und Kommandos sind in `docs/firmware/API.md` und
 `docs/firmware/COMMANDS.md` beschrieben.
 

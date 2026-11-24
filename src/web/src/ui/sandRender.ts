@@ -21,6 +21,9 @@
 //   - die Formwerte sind ueber `ui/sandStyle.ts` einstellbar (Eigenentwicklung).
 //     Der Wall wird dabei auf einen Zielwert statt additiv aufgebaut, damit
 //     langsame Musterstellen keine grauen Kleckse erzeugen,
+//   - die Farbrampe, Lichtrichtung, Kornstaerke und die optionale Rueckfederung
+//     stammen aus derselben Quelle wie das Relief und sind jetzt Regler
+//     (siehe auch `docs/quellen.md`, Eintrag ST-025),
 //   - statische Vorschauen werden ueberabtastet und weich heruntergerechnet
 //     (Quelle: `original-source/dune-weaver/modules/core/preview.py` aus dem
 //     Repo `dune-weaver`: RENDER_SIZE 2048, DISPLAY_SIZE 512, LANCZOS),
@@ -32,6 +35,7 @@
 import type { ThrPolarPoint } from '../pattern/thrPreview'
 import { interpolateThrRange } from '../pattern/thrPreview'
 import { getSandStyle } from './sandStyle'
+import type { SandPalette, SandRimProfile } from './sandStyle'
 
 // Die Interpolation liegt zentral in `thrPreview.ts`, damit Mini-Vorschau und
 // Live-Sandbett exakt dieselbe Polarkurve zeichnen. Hier nur re-exportiert,
@@ -44,7 +48,33 @@ export const SAND_BED_SCALE = 0.9
 export const SAND_OUTER = '#141417'
 
 /** Hoehe der ebenen Sandflaeche (0 = tiefe Furche, 1 = hoher Wall). */
-const BASE_HEIGHT = 0.5
+export const BASE_HEIGHT = 0.5
+
+/**
+ * Skalierung der Richtungsableitung. Der Standardwinkel 315° (Licht oben
+ * links) muss exakt die bisherige Formel `(h - links) * 0.7 + (h - oben) * 0.7`
+ * ergeben; dafür wird die trigonometrische Komponente um sqrt(2) skaliert.
+ */
+const LIGHT_SCALE = 0.7 * Math.SQRT2
+
+interface SandPaletteColors {
+  /** RGB der tiefsten Furche. */
+  r0: number
+  g0: number
+  b0: number
+  /** RGB-Zuwachs bis zum hellen Wall. */
+  rSpan: number
+  gSpan: number
+  bSpan: number
+}
+
+/** `warm` ist die unveraenderte Rampe aus sand.html, die anderen sind Stilvarianten. */
+const SAND_PALETTES: Record<SandPalette, SandPaletteColors> = {
+  warm: { r0: 135, g0: 100, b0: 62, rSpan: 105, gSpan: 108, bSpan: 105 },
+  neutral: { r0: 118, g0: 116, b0: 112, rSpan: 118, gSpan: 120, bSpan: 124 },
+  hell: { r0: 168, g0: 156, b0: 138, rSpan: 82, gSpan: 86, bSpan: 84 },
+  dunkel: { r0: 92, g0: 74, b0: 54, rSpan: 132, gSpan: 128, bSpan: 118 },
+}
 
 export interface SandField {
   /** Kantenlaenge des Hohenfelds in Zellen. */
@@ -57,6 +87,17 @@ export interface SandField {
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value))
+}
+
+/**
+ * Querprofil des Walls. `sinus` ist der unveraenderte Standard aus sand.html;
+ * `flach` bildet ein Plateau, `spitz` eine schmale Dreieckskante.
+ */
+function rimShape(t: number, profile: SandRimProfile): number {
+  const position = clamp01(t)
+  if (profile === 'flach') return Math.min(1, position / 0.35, (1 - position) / 0.35)
+  if (profile === 'spitz') return 1 - Math.abs(2 * position - 1)
+  return Math.sin(position * Math.PI)
 }
 
 /** Kleiner deterministischer Zufallsgenerator (Mulberry32). */
@@ -78,8 +119,10 @@ export function createSandField(n: number, seed = 0x5eed): SandField {
   const random = mulberry32(seed)
 
   height.fill(BASE_HEIGHT)
+  // Die Kornstaerke kommt aus dem gemeinsamen Stil; 0.14 ist der unveraenderte Standard.
+  const grainStrength = getSandStyle().grainStrength
   for (let index = 0; index < grain.length; index++) {
-    grain[index] = (random() - 0.5) * 0.14
+    grain[index] = (random() - 0.5) * grainStrength
   }
   return { n: size, height, grain }
 }
@@ -87,6 +130,32 @@ export function createSandField(n: number, seed = 0x5eed): SandField {
 /** Hohenfeld wieder einebnen (z. B. bei Musterwechsel), Korn bleibt. */
 export function resetSandField(field: SandField): void {
   field.height.fill(BASE_HEIGHT)
+}
+
+/**
+ * Optionale Rueckfederung des Live-Sandbetts: alte Furchen hellen sich langsam
+ * auf. Quelle: original-source/sand.html, Klasse `SisyphusBallLoader`
+ * (Rueckfederung im Hohenfeld, ca. Zeile 1013/1081). Standardmaessig 0, also
+ * bleibt eine Furche wie bisher bis zum Clear-Muster stehen. Der Wert wird als
+ * Anteil pro 60-Hz-Frame verstanden und auf die echte Framezeit umgerechnet.
+ *
+ * Rueckgabe: ob sich etwas geaendert hat (dann muss das Bild neu gezeichnet
+ * werden).
+ */
+export function relaxSandField(field: SandField, seconds: number): boolean {
+  const rate = getSandStyle().relaxation
+  if (rate <= 0 || seconds <= 0) return false
+  const amount = Math.min(0.5, 1 - Math.pow(1 - Math.min(1, rate), seconds * 60))
+  let changed = false
+  for (let index = 0; index < field.height.length; index++) {
+    const height = field.height[index]
+    if (height === BASE_HEIGHT) continue
+    const next = height + (BASE_HEIGHT - height) * amount
+    // Nahe der Ebene exakt einrasten, sonst liefe die Animation unendlich.
+    field.height[index] = Math.abs(BASE_HEIGHT - next) < 0.0001 ? BASE_HEIGHT : next
+    changed = true
+  }
+  return changed
 }
 
 /**
@@ -112,9 +181,10 @@ export function fieldResolution(pixelSize: number, highQuality = false): number 
  * groben Feld lückenlos ist.
  */
 export function livePlowRadius(n: number, highQuality = false): number {
+  const style = getSandStyle()
   return highQuality
     ? previewPlowRadius(n)
-    : Math.max(0.012, 2 / n) * getSandStyle().ballRadius
+    : Math.max(0.012, 2 / n) * style.ballRadius * style.liveLineFactor
 }
 
 /**
@@ -127,12 +197,14 @@ export function livePlowRadius(n: number, highQuality = false): number {
  *
  * Quelle des Prinzips: original-source/dune-weaver/modules/core/preview.py
  * (`RENDER_SIZE = 2048`, `DISPLAY_SIZE = 512`, LANCZOS-Reduktion).
+ * Die Konstanten sind die Werkseinstellung; die Regler liegen in `sandStyle.ts`.
  */
 export const PREVIEW_SUPERSAMPLE = 2
 export const PREVIEW_FIELD_MAX = 1024
 
 export function previewFieldResolution(pixelSize: number): number {
-  return Math.max(64, Math.min(PREVIEW_FIELD_MAX, Math.round(pixelSize * PREVIEW_SUPERSAMPLE)))
+  const style = getSandStyle()
+  return Math.max(64, Math.min(style.previewFieldMax, Math.round(pixelSize * style.previewSupersample)))
 }
 
 /**
@@ -145,7 +217,8 @@ export function previewFieldResolution(pixelSize: number): number {
  * (mindestens 1,6 Zellen), und kann ueber die Sand-Optik verstellt werden.
  */
 export function previewPlowRadius(n: number): number {
-  return Math.max(0.006, 1.6 / n) * getSandStyle().ballRadius
+  const style = getSandStyle()
+  return Math.max(0.006, 1.6 / n) * style.ballRadius * style.previewLineFactor
 }
 
 /**
@@ -166,7 +239,7 @@ export function downscaleFieldImage(source: HTMLCanvasElement, targetSize: numbe
     const ctx = next.getContext('2d')
     if (!ctx) return current
     ctx.imageSmoothingEnabled = true
-    ctx.imageSmoothingQuality = 'high'
+    ctx.imageSmoothingQuality = getSandStyle().smoothingQuality
     ctx.drawImage(current, 0, 0, nextSize, nextSize)
     current = next
   }
@@ -259,18 +332,20 @@ export function stampBall(
       if (along > rBall * 1.1) continue
 
       if (across < rBall) {
-        // Furche eindruecken: je weiter aussen, desto flacher.
-        const target = grooveTarget + (across / rBall) * 0.15
+        // Furche eindruecken: je weiter aussen, desto flacher. Der Randanstieg
+        // ist ein eigener Stilwert (Standard 0.15 wie bisher).
+        const target = grooveTarget + (across / rBall) * style.grooveEdge
         height[index] += (target - height[index]) * style.grooveStrength
       } else if (across < rRim) {
-        // Wall: sinusfoermig ansteigend und wieder abfallend.
+        // Wall: ansteigend und wieder abfallend, mit waehlbarem Querprofil.
         // Wichtig: eine bereits vorhandene Furche wird nicht wieder aufgefuellt.
         // Sonst legt der Wall der naechsten Kugelposition Sand in die Furche
         // davor - bei langsamen Stellen wurde die Delle dadurch grau.
         if (height[index] >= BASE_HEIGHT - 0.01) {
-          const rimFactor = Math.sin(((across - rBall) / (rRim - rBall)) * Math.PI)
+          const rimFactor = rimShape((across - rBall) / (rRim - rBall), style.rimProfile)
           const target = BASE_HEIGHT + (rimTarget - BASE_HEIGHT) * rimFactor
-          height[index] += (target - height[index]) * style.grooveStrength
+          // Die Wall-Geschwindigkeit ist unabhaengig von der Furchenstaerke.
+          height[index] += (target - height[index]) * style.rimStrength
         }
       }
     }
@@ -373,25 +448,35 @@ export function plowCartesian(
  */
 export function renderSandField(field: SandField, target?: Uint8ClampedArray): Uint8ClampedArray {
   const { n, height, grain } = field
-  const contrast = getSandStyle().contrast
+  const style = getSandStyle()
+  const palette = SAND_PALETTES[style.palette]
+  // 0° = Licht von oben, 90° = rechts, 315° = der bisherige Standard oben links.
+  const angle = (style.lightAngle * Math.PI) / 180
+  const lightX = -Math.sin(angle) * LIGHT_SCALE
+  const lightY = Math.cos(angle) * LIGHT_SCALE
   const out = target && target.length === n * n * 4 ? target : new Uint8ClampedArray(n * n * 4)
 
   for (let gy = 0; gy < n; gy++) {
     for (let gx = 0; gx < n; gx++) {
       const index = gy * n + gx
       const h = height[index]
-      // Richtungsableitung: Licht von oben links.
+      // Richtungsableitung in die gewaehlte Lichtrichtung.
       const left = gx > 0 ? height[index - 1] : h
       const up = gy > 0 ? height[index - n] : h
-      const slope = (h - left) * 0.7 + (h - up) * 0.7
-      const shade = clamp01(h + slope * contrast + grain[index])
+      const slope = (h - left) * lightX + (h - up) * lightY
+      const lit = clamp01(h + slope * style.contrast + grain[index])
+      const shade = clamp01(Math.pow(lit, style.toneGamma))
 
-      // Warme Sandpalette aus `sand.html` (r = 135 + shade*105 usw.):
-      // Furchen dunkelbraun, Waelle hell sandfarben.
+      // Furchen dunkel, Waelle hell. Die Sättigung wird um den Grauwert
+      // herum skaliert, damit `colorGain = 1` exakt die Altpalette ergibt.
+      const r = palette.r0 + shade * palette.rSpan
+      const g = palette.g0 + shade * palette.gSpan
+      const b = palette.b0 + shade * palette.bSpan
+      const gray = (r + g + b) / 3
       const offset = index * 4
-      out[offset] = Math.round(135 + shade * 105)
-      out[offset + 1] = Math.round(100 + shade * 108)
-      out[offset + 2] = Math.round(62 + shade * 105)
+      out[offset] = Math.round(255 * clamp01((gray + (r - gray) * style.colorGain) / 255))
+      out[offset + 1] = Math.round(255 * clamp01((gray + (g - gray) * style.colorGain) / 255))
+      out[offset + 2] = Math.round(255 * clamp01((gray + (b - gray) * style.colorGain) / 255))
       out[offset + 3] = 255
     }
   }
@@ -422,13 +507,14 @@ export function paintSandBed(
   ctx.arc(center, center, radius, 0, Math.PI * 2)
   ctx.clip()
   ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
+  ctx.imageSmoothingQuality = getSandStyle().smoothingQuality
   ctx.drawImage(grid, 0, 0, size, size)
 
-  // Leichte Abdunklung zum Rand hin gibt der Flaeche Tiefe.
+  // Abdunklung zum Rand hin gibt der Flaeche Tiefe; 0 macht sie flach.
+  const vignetteStrength = getSandStyle().vignetteStrength
   const vignette = ctx.createRadialGradient(center, center, radius * 0.72, center, center, radius)
   vignette.addColorStop(0, 'rgba(0, 0, 0, 0)')
-  vignette.addColorStop(1, 'rgba(0, 0, 0, 0.22)')
+  vignette.addColorStop(1, `rgba(0, 0, 0, ${vignetteStrength})`)
   ctx.fillStyle = vignette
   ctx.fillRect(0, 0, size, size)
   ctx.restore()
@@ -509,13 +595,30 @@ export function drawSteelBall(
   y: number,
   radius: number,
 ): void {
+  const style = getSandStyle()
+  if (style.ballStyle === 'aus') return
   const r = Math.max(2, radius)
 
-  // Kontaktschatten leicht nach unten rechts.
-  ctx.beginPath()
-  ctx.ellipse(x + r * 0.22, y + r * 0.32, r * 1.12, r * 0.9, 0, 0, Math.PI * 2)
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'
-  ctx.fill()
+  // Kontaktschatten leicht nach unten rechts; 0 schaltet ihn komplett aus.
+  if (style.ballShadow > 0) {
+    ctx.beginPath()
+    ctx.ellipse(x + r * 0.22, y + r * 0.32, r * 1.12, r * 0.9, 0, 0, Math.PI * 2)
+    ctx.fillStyle = `rgba(0, 0, 0, ${style.ballShadow})`
+    ctx.fill()
+  }
+
+  if (style.ballStyle === 'flach') {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fillStyle = '#d4d4d8'
+    ctx.fill()
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.strokeStyle = 'rgba(39, 39, 42, 0.7)'
+    ctx.lineWidth = Math.max(1, r * 0.12)
+    ctx.stroke()
+    return
+  }
 
   const gradient = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.08, x, y, r)
   gradient.addColorStop(0, '#ffffff')
