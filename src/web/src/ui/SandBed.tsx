@@ -310,12 +310,15 @@ export function SandBed({
     let field = fieldRef.current
     let reset = false
     // Ein Regler wurde bewegt: die bisherige Furche gehoert zur alten Optik
-    // und wird mit den neuen Werten neu gezeichnet.
-    if (sandStyleRef.current !== sandStyle) {
+    // und wird mit den neuen Werten neu gezeichnet. Das Feld wird dabei neu
+    // angelegt, damit auch das Korn die geaenderte Staerke bekommt (ein
+    // vorhandenes Feld traegt das Korn noch aus dem alten Stil).
+    const styleChanged = sandStyleRef.current !== sandStyle
+    if (styleChanged) {
       sandStyleRef.current = sandStyle
       reset = true
     }
-    if (!field || field.n !== n) {
+    if (!field || field.n !== n || styleChanged) {
       field = createSandField(n)
       fieldRef.current = field
       const grid = document.createElement('canvas')

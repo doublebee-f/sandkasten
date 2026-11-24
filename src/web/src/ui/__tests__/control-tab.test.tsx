@@ -2,11 +2,14 @@
 // soll die Regler ohne Extra-Modal zeigen. Der Test rendert auf dem Server,
 // damit ein fehlendes Inline-Panel sofort auffaellt.
 
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
 import { TableClient } from '../../api/TableClient'
 import type { SandStatus } from '../../api/types'
+import { useSandStyle } from '../../hooks/useSandStyle'
 import { ControlTab } from '../ControlTab'
+import { resetSandStyle, setSandStyle } from '../sandStyle'
 
 const client = new TableClient('http://127.0.0.1:1')
 
@@ -76,6 +79,7 @@ describe('ControlTab', () => {
     const html = render()
 
     expect(html).toContain('sand-presets')
+    expect(html).toContain('Stilprobe')
     expect(html).toContain('Kontrastreich')
     expect(html).toContain('Sandfarbe')
     expect(html).toContain('Wall-Profil')
@@ -85,5 +89,22 @@ describe('ControlTab', () => {
     expect(html).toContain('role="switch"')
     expect(html).toContain('toggle__track')
     expect(html).not.toContain('type="checkbox"')
+  })
+
+  it('liest die Sand-Optik ueber den gemeinsamen Store', () => {
+    // Der Hook muss beim Rendern den aktuellen Store-Wert liefern. Sonst
+    // zeichnen Live-Bett und Vorschau zwar sichtbar, aber mit alten Werten.
+    function Probe() {
+      return createElement('span', null, useSandStyle().palette)
+    }
+
+    resetSandStyle()
+    try {
+      expect(renderToString(createElement(Probe))).toContain('>warm<')
+      setSandStyle({ palette: 'hell' })
+      expect(renderToString(createElement(Probe))).toContain('>hell<')
+    } finally {
+      resetSandStyle()
+    }
   })
 })

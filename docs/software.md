@@ -176,7 +176,11 @@ Die App hat vier Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
    mit deutlich mehr Rechenzeit je Frame (Standard aus, auf schwachen Geräten
    kann die Animation ruckeln). Alles wirkt nur auf die Anzeige, nicht auf die
    Firmware. Die Werte bleiben im Browser gespeichert und können auf die
-   Werkseinstellung zurückgesetzt werden. Das Sandbett zeigt die
+   Werkseinstellung zurückgesetzt werden. Direkt über den Presets liegt eine
+   kleine **Stilprobe**: eine feste Beispielspirale, die bei jeder Einstellung
+   sofort neu gezeichnet wird. So sind
+   auch Formwerte wie Rillentiefe oder Wallhöhe sichtbar, wenn gerade kein Muster
+   läuft und das Live-Bett eine ebene Fläche zeigt. Das Sandbett zeigt die
    Stahlkugel bevorzugt an der echten θ/ρ-Position des Tisches; der gemeldete
    Fortschritt (von der Firmware in **Datei-Bytes** gerechnet) bestimmt nur,
    wie weit die Furche gepflügt ist. Dafür werden beim Laden der `.thr` die
