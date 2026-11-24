@@ -17,6 +17,7 @@ Kurzstatus fürs Meeting. Technische Details stehen in `architektur.md`,
 10. Der **Tischradius ist eine globale Maschineneinstellung**; Studio, Vorschauen und Export lesen denselben Wert (siehe Nr. 20).
 11. Eine Playlist darf **dasselbe Muster mehrfach** enthalten; das Dateiformat bleibt unverändert (siehe Nr. 21).
 12. Alle Bool-Optionen sind **iOS-artige Switches**, die Bewegungsfreigabe bleibt warnrot (siehe Nr. 22/23). Die Sand-Optik ist vollständig regelbar, ohne Firmware-Änderung (siehe Nr. 24).
+13. Formen über dem Tischrand werden **bewusst beschnitten und am Rand weitergeführt**, nicht automatisch verkleinert (siehe Nr. 25). Alle Punkte bleiben im Tisch.
 
 ## Noch offen
 
@@ -58,6 +59,7 @@ Es bleiben diese Meeting-Themen:
 | 22 | Einheitliche Schalter | **Alle Checkboxes werden iOS-artige Switches** mit `role="switch"` (Studio, Werkzeugweg, Sand-Optionen, Playlist-Einstellungen). Reine Optik, keine Logikänderung | Team | 2026-11-24 | — |
 | 23 | Prototyptesting als eigenes Tab | Der Testbereich zieht aus den Einstellungen in ein **eigenes Tab „Test"** um: geführte Checkliste, sechs aufklappbare Gruppen, Statusübersicht und Protokollexport. Die Sicherheitslogik bleibt unverändert: Bewegungen nur nach expliziter Freigabe und im Zustand `Idle`, Referenzfahrt mit zweiter Bestätigung. Die Freigabe ist ein roter Switch | Team | 2026-11-24 | — |
 | 24 | Umfangreiche Sand-Optik | Der flache Stil-Store erhält **Presets, Paletten, Wall-/Kugelprofile, Licht-, Korn- und Feintuning-Werte** (Preview/Live getrennt, Rückfederung opt-in). Die Werkseinstellung entspricht exakt dem bisherigen Aussehen; alle Werte wirken nur in der Anzeige und bleiben im Browser. Statische Vorschauen und SD-PNG teilen sich den Renderer, ein späterer Stilwechsel ändert gecachte Bilder nicht retroaktiv | Team | 2026-11-24 | — |
+| 25 | Formen über dem Tischrand | **Clipping behalten** (wie im Sandtable-Studio-Original): Formen werden nicht automatisch in den Radius eingepasst. Außerhalb liegende Strecken werden als Bogen am Rand geführt; alle exportierten Punkte bleiben im Tisch, die Punktzahl steigt mit der Größe. `width`/`height` bleiben exakte Maße; es gibt bewusst keinen Umschalter | Team | 2026-11-24 | — |
 
 **Teilnehmer:** Team  
 **Datum:** 2026-11-23  

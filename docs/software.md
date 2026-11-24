@@ -232,6 +232,10 @@ Flash-Schreiben und auch mitten im Muster.
    mehr. Start-/Endpunkt, `rho`-Maximum und Clear-Modus liegen im
    Einstellungsblatt (Zahnrad oben rechts); der Tischradius wird aus der
    zentralen Maschineneinstellung übernommen.
+   Eine Form, die über den Rand hinausgeht, wird **nicht kleiner skaliert**,
+   sondern am Rand beschnitten; außerhalb liegende Strecken werden als Bogen
+   am Rand geführt (Entscheidung Nr. 25). Dabei steigt die Punktzahl, alle
+   Punkte bleiben aber im Tisch.
    Die Kachel **Playlist** öffnet die Playlist-Verwaltung mit Anlegen,
    Bearbeiten und Löschen. Der Dialog führt in drei Schritten durch
    **Name → Muster/Reihenfolge → Einstellungen**: Shuffle, Repeat, Pause
