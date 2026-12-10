@@ -52,6 +52,8 @@ export interface TableClientOptions {
 export class TableClient {
   /** Basis-URL ohne abschliessenden Slash; '' = gleiche Origin (Mock). */
   readonly baseUrl: string
+  /** true bei rein lokalem Demo-Betrieb ohne Backend (z. B. auf GitHub Pages). */
+  readonly demo: boolean = false
   private readonly timeoutMs: number
 
   constructor(baseUrl: string, options: TableClientOptions = {}) {

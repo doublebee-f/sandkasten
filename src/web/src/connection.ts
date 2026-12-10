@@ -20,6 +20,19 @@ export const DEFAULT_SETTINGS: ConnectionSettings = {
   url: 'http://192.168.0.1',
 }
 
+/**
+ * True, wenn die App statisch ueber HTTPS ausgeliefert wird (z. B. GitHub
+ * Pages). Dann sind Anfragen an den Tisch unmoeglich: unverschluesseltes HTTP
+ * waere Mixed Content, und der ESP32 sendet weder CORS-Header noch eine Antwort
+ * auf den Private-Network-Access-Preflight des Browsers.
+ *
+ * In diesem Fall schaltet die App auf einen reinen Demo-Betrieb um, damit
+ * weder das Status-Polling noch andere Aufrufe 404-Fehler erzeugen.
+ */
+export function isStaticHttpsDeployment(): boolean {
+  return typeof window !== 'undefined' && window.location.protocol === 'https:'
+}
+
 /** Basis-URL fuer den TableClient (ohne abschliessenden Slash). */
 export function baseUrlFor(settings: ConnectionSettings): string {
   switch (settings.mode) {

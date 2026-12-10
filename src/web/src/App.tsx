@@ -13,7 +13,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { TableClient } from './api/TableClient'
-import { baseUrlFor, loadSettings, saveSettings } from './connection'
+import { DemoTableClient } from './api/DemoTableClient'
+import { baseUrlFor, isStaticHttpsDeployment, loadSettings, saveSettings } from './connection'
 import type { ConnectionSettings } from './connection'
 import { useStatus } from './hooks/useStatus'
 import { BottomNavigation } from './ui/BottomNavigation'
@@ -34,9 +35,16 @@ export function App() {
 
   const baseUrl = baseUrlFor(settings)
 
+  // Statisch ueber HTTPS (z. B. GitHub Pages): kein Backend erreichbar.
+  // Dann laeuft die App im Demo-Betrieb ohne Netzwerkaufrufe.
+  const demo = isStaticHttpsDeployment()
+
   // Neuer Client nur bei echter Aenderung des Ziels - sonst wuerde das
   // Status-Polling bei jedem Render neu starten.
-  const client = useMemo(() => new TableClient(baseUrl), [baseUrl])
+  const client = useMemo(
+    () => (demo ? new DemoTableClient() : new TableClient(baseUrl)),
+    [demo, baseUrl],
+  )
 
   const { status, error, lastUpdated, refresh } = useStatus(client)
 
@@ -44,6 +52,13 @@ export function App() {
     <>
       <StartIntro />
       <div className="app-shell">
+        {demo && (
+          <div className="demo-banner" role="status">
+            <strong>Online-Demo</strong> – Muster-Studio und Export sind voll nutzbar. Die
+            Live-Tischsteuerung funktioniert nur im lokalen WLAN (
+            <code>http://192.168.0.1/app/</code>).
+          </div>
+        )}
         <main className="app-content">
           <div className={activeTab === 'patterns' ? undefined : 'is-hidden'}>
             <PatternTab client={client} onChanged={refresh} />

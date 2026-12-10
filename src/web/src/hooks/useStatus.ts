@@ -49,6 +49,25 @@ export function useStatus(client: TableClient): StatusPolling {
     let timer: ReturnType<typeof setTimeout> | undefined
     let controller: AbortController | undefined
 
+    // Demo-Betrieb (z. B. GitHub Pages): kein Polling und keine Netzwerk-
+    // anfragen. Der Demo-Client liefert den Zustand einmalig aus dem Speicher.
+    if (client.demo) {
+      void client
+        .status()
+        .then((next) => {
+          if (cancelled) return
+          setStatus(next)
+          setError(null)
+          setLastUpdated(Date.now())
+        })
+        .catch((err) => {
+          if (!cancelled) setError(err instanceof Error ? err.message : String(err))
+        })
+      return () => {
+        cancelled = true
+      }
+    }
+
     async function poll() {
       controller = new AbortController()
       try {

@@ -33,12 +33,12 @@ const MODES: Array<{ value: ConnectionMode; label: string; hint: string }> = [
   {
     value: 'mock',
     label: 'Mock (ohne Board)',
-    hint: 'Der Vite-Dev-Server simuliert die Firmware. Ideal zum Entwickeln der Oberfläche.',
+    hint: 'Simuliert die Firmware – nur im Vite-Dev-Server, nicht in der Online-Version.',
   },
   {
     value: 'direct',
     label: 'Direkte URL',
-    hint: 'Direkt gegen das Board. Funktioniert nur ohne CORS-Blockade (z. B. gleiche Origin).',
+    hint: 'Direkt gegen das Board im lokalen WLAN (http). Von HTTPS-Seiten blockiert der Browser.',
   },
 ]
 
@@ -74,7 +74,15 @@ export function SettingsTab({
   const [firmwareOpen, setFirmwareOpen] = useState(false)
   const machine = useMachineSettings()
 
+  // Statische HTTPS-Auslieferung (z. B. GitHub Pages): Der Tisch ist nicht
+  // erreichbar, daher sind die Verbindungsoptionen gesperrt.
+  const demo = client.demo
+
   async function testConnection() {
+    if (demo) {
+      setProbe('Demo-Modus: keine Verbindung zum Tisch. Die Live-Steuerung ist nur im lokalen WLAN möglich.')
+      return
+    }
     setProbing(true)
     setProbe(null)
     try {
@@ -112,6 +120,7 @@ export function SettingsTab({
                 name="connection-mode"
                 value={mode.value}
                 checked={settings.mode === mode.value}
+                disabled={demo}
                 onChange={() => onChange({ ...settings, mode: mode.value })}
               />
               <span>
@@ -129,9 +138,18 @@ export function SettingsTab({
               type="url"
               placeholder="http://192.168.0.42"
               value={settings.url}
+              disabled={demo}
               onChange={(event) => onChange({ ...settings, url: event.target.value })}
             />
           </label>
+        )}
+
+        {demo && (
+          <p className="notice notice--info">
+            Online-Demo (HTTPS): Es werden keine Anfragen an den Tisch gesendet. Muster-Studio und
+            Export sind voll nutzbar; die Live-Steuerung funktioniert nur lokal im WLAN unter{' '}
+            <code>http://192.168.0.1/app/</code>.
+          </p>
         )}
 
         <div className="button-row">
@@ -146,7 +164,7 @@ export function SettingsTab({
         {probe && (
           <p className={`notice ${probe.startsWith('Verbunden') ? 'notice--ok' : 'notice--error'}`}>{probe}</p>
         )}
-        {activeMode?.value === 'mock' && (
+        {activeMode?.value === 'mock' && !demo && (
           <p className="notice notice--info">
             Mock aktiv: Uploads und Muster verschwinden beim Neustart des Dev-Servers.
           </p>
