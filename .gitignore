@@ -1,6 +1,8 @@
 # Dependencies
 node_modules/
-package-lock.json
+
+# Lokale Referenzquellen (nur lokal, nicht einchecken)
+original-source/
 
 # Builds & Distributions
 dist/
