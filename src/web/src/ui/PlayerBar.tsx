@@ -71,6 +71,10 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
     }
   }
 
+  // Bei stehendem Tisch gibt es nichts zu pausieren: Der Knopf oeffnet die
+  // Musterauswahl im grossen Player, statt deaktiviert zu bleiben.
+  const playLabel = held ? 'Weiter' : running ? 'Pause' : 'Abspielen'
+
   return (
     <>
       <div className="player-bar">
@@ -94,10 +98,16 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
               <button
                 type="button"
                 className="icon-button player-play"
-                aria-label={held ? 'Weiter' : 'Pause'}
-                title={error ?? (held ? 'Weiter' : 'Pause')}
-                disabled={busy !== null || (!running && !held)}
-                onClick={() => void act(held ? 'Weiter' : 'Pause', () => (held ? client.resume() : client.pause()))}
+                aria-label={playLabel}
+                title={error ?? playLabel}
+                disabled={busy !== null}
+                onClick={() => {
+                  if (!held && !running) {
+                    setModal('player')
+                    return
+                  }
+                  void act(playLabel, () => (held ? client.resume() : client.pause()))
+                }}
               >
                 {held || !running ? (
                   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

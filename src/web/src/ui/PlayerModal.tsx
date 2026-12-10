@@ -40,12 +40,6 @@ function displayName(path: string): string {
   return name.replace(/\.thr$/i, '')
 }
 
-/** `/sd/patterns/x.thr` -> `/patterns/x.thr` (Pfad fuer $Sand/Run). */
-function runPath(file: string): string {
-  if (!file) return ''
-  return file.replace(/^\/sd(?=\/)/, '')
-}
-
 function formatSeconds(total: number): string {
   if (!Number.isFinite(total) || total < 0) return '0:00'
   const minutes = Math.floor(total / 60)
@@ -236,14 +230,19 @@ export function PlayerModal({ client, status, refresh, modes, onClose }: PlayerM
                 type="button"
                 className="player-transport__play"
                 aria-label={held ? 'Weiter' : running ? 'Pause' : 'Abspielen'}
-                disabled={busy !== null || !status || (!running && !held && !file)}
-                onClick={() =>
-                  void run(held ? 'Weiter' : running ? 'Pause' : 'Abspielen', () => {
-                    if (held) return client.resume()
-                    if (running) return client.pause()
-                    return client.run(runPath(file))
-                  })
-                }
+                disabled={busy !== null || !status}
+                onClick={() => {
+                  if (held) {
+                    void run('Weiter', () => client.resume())
+                    return
+                  }
+                  if (running) {
+                    void run('Pause', () => client.pause())
+                    return
+                  }
+                  // Nichts laeuft: Musterauswahl oeffnen statt einen leeren Pfad zu starten.
+                  setStartOpen(true)
+                }}
               >
                 {held || !running ? (
                   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

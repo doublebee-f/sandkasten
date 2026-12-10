@@ -33,7 +33,8 @@ describe('Player: kompakte Leiste und voller Modus', () => {
     const html = renderToString(<PlayerBar client={client} status={status} refresh={() => {}} />)
 
     expect(html).toContain('aria-label="Player öffnen"')
-    expect(html).toContain('aria-label="Pause"')
+    // Bei stehendem Tisch oeffnet der Knopf die Musterauswahl.
+    expect(html).toContain('aria-label="Abspielen"')
     expect(html).not.toContain('aria-label="Zufallswiedergabe"')
     expect(html).not.toContain('aria-label="Nächstes Muster"')
     expect(html).not.toContain('Wiederholung:')
