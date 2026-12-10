@@ -146,8 +146,8 @@ export function SettingsTab({
 
         {demo && (
           <p className="notice notice--info">
-            Online-Demo (HTTPS): Es werden keine Anfragen an den Tisch gesendet. Muster-Studio und
-            Export sind voll nutzbar; die Live-Steuerung funktioniert nur lokal im WLAN unter{' '}
+            Interaktive Live-Simulation (HTTPS): Der Tisch lässt sich hier vollständig im Browser
+            bedienen. Die echte Hardware-Anbindung funktioniert nur lokal im WLAN unter{' '}
             <code>http://192.168.0.1/app/</code>.
           </p>
         )}

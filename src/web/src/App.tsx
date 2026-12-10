@@ -54,9 +54,9 @@ export function App() {
       <div className="app-shell">
         {demo && (
           <div className="demo-banner" role="status">
-            <strong>Online-Demo</strong> – Muster-Studio und Export sind voll nutzbar. Die
-            Live-Tischsteuerung funktioniert nur im lokalen WLAN (
-            <code>http://192.168.0.1/app/</code>).
+            <strong>Interaktive Live-Simulation</strong> – der Sandtisch lässt sich hier direkt im
+            Browser bedienen (Abspielen, Pause, Playlists, LED). Nur die echte Hardware-Anbindung
+            funktioniert im lokalen WLAN (<code>http://192.168.0.1/app/</code>).
           </div>
         )}
         <main className="app-content">
