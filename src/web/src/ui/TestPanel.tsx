@@ -1,11 +1,17 @@
-// Hardware- und App-Testbereich in den Einstellungen.
+// Hardware- und App-Testbereich im Einstellungs-Dialog.
 //
-// Eigenentwicklung: Der Bereich bündelt die Diagnose-Routen der Firmware und
-// die Bewegungs-/LED-/SD-Befehle, die fuer die Inbetriebnahme des echten
-// Tisches gebraucht werden. Bewusst sind alle bewegenden Aktionen hinter
-// einer eigenen Freigabe und dem Zustand `Idle` verriegelt: `soft_limits`
-// ist aus, ein Crash-Home faehrt blind gegen den Anschlag und die Firmware
-// kennt keine Not-Aus-Logik ueber die Steuerung.
+// Eigenentwicklung (keine Portierung): Der Bereich bündelt die Diagnose-Routen
+// der Firmware und die Bewegungs-/LED-/SD-Befehle für die Inbetriebnahme des
+// echten Tisches. Bewusst sind alle bewegenden Aktionen hinter einer eigenen
+// Freigabe und dem Zustand `Idle` verriegelt: `soft_limits` ist aus, ein
+// Crash-Home fährt blind gegen den Anschlag und die Firmware kennt keine
+// Not-Aus-Logik über die Steuerung.
+//
+// Umbau (25.11.2026): Der Testbereich liegt nicht mehr in einem eigenen Tab,
+// sondern als Modal hinter einem Button in den Einstellungen. Die Befehle
+// stehen in zwei klar getrennten Spalten: lesende Diagnose und schreibende
+// Aktionen. Die Richtungstasten ↑/↓/←/→ bedienen weiterhin die Motorachsen
+// X/Y (X = θ-Motor, Y = ρ-Motor); Schritt und Vorschub bleiben einstellbar.
 //
 // Vertrag: docs/firmware/API.md und docs/firmware/COMMANDS.md.
 
@@ -72,16 +78,6 @@ const LOG_LABELS: Record<LogSource, string> = {
   log: 'Laufendes Log',
   coredump: 'Crash-Report',
 }
-
-/** Kurze Checkliste über dem eigentlichen Testbereich. */
-const TEST_STEPS: Array<{ title: string; detail: string }> = [
-  { title: 'Freigabe', detail: 'Sandbett leeren, Not-Aus erreichbar halten, dann Bewegung freigeben.' },
-  { title: 'Verbindung', detail: 'Latenz und API-Routen prüfen, bevor mechanisch etwas passiert.' },
-  { title: 'Homing', detail: 'Offset setzen, Referenzfahrt vorbereiten und θ/ρ danach ablesen.' },
-  { title: 'LED & Potis', detail: 'Effekte ansehen und die beiden Potis 5 Sekunden beobachten.' },
-  { title: 'SD-Karte', detail: 'Muster, Playlists und die drei Clear-Dateien kontrollieren.' },
-  { title: 'Protokoll', detail: 'Selbsttest ausführen und das Ergebnis als Textdatei exportieren.' },
-]
 
 function timeNow(): string {
   return new Date().toLocaleTimeString('de-DE')
@@ -343,6 +339,29 @@ export function TestPanel({ client, status, error, baseUrl, mode, refresh }: Tes
     })
   }
 
+  async function setHoming() {
+    await run('Homing', 'Modus setzen', () => client.command(`$Sand/HomingMode=${homingMode}`))
+    await run('Homing', 'Offset setzen', () => client.command(`$Sand/ThetaOffset=${Math.round(thetaOffset)}`))
+    await run('Homing', 'Werte lesen', readHomingSettings)
+  }
+
+  async function turnOnLed() {
+    // "Einschalten" ist in der Firmware kein eigener Parameter: ein statischer,
+    // warmer Effekt mit fester Helligkeit ist die einfachste sichere Vorgabe.
+    await run('LED', 'LED einschalten', () =>
+      client.setLed({ effect: 'static', color: 'FFB060', brightness: 160 }),
+    )
+  }
+
+  function runSelfTests() {
+    const results = runAppSelfTests(status, baseUrl)
+    setSelfTests(results)
+    for (const result of results) {
+      addEntry('Selbsttest', result.label, result.ok, result.detail)
+    }
+    refresh()
+  }
+
   async function watchPotis() {
     if (watching) return
     watchAbort.current = false
@@ -410,456 +429,380 @@ export function TestPanel({ client, status, error, baseUrl, mode, refresh }: Tes
   }
 
   return (
-    <>
-      <div className="panel test-intro">
-        <div className="panel-heading">
-          <h2 className="panel-title">Prototyptesting</h2>
-          <span className={`chip ${online ? 'good' : 'bad'}`}>{state}</span>
-        </div>
-        <p className="hint">
-          Der Testbereich ist vom Normalbetrieb getrennt. Arbeite die Punkte unten in dieser Reihenfolge ab;
-          jede Gruppe lässt sich aufklappen. Bewegende Aktionen bleiben erst nach Freigabe und nur im Zustand{' '}
-          <em>Idle</em> aktiv.
-        </p>
-        <ol className="test-steps">
-          {TEST_STEPS.map((step, index) => (
-            <li key={step.title}>
-              <span className="test-steps__number">{String(index + 1).padStart(2, '0')}</span>
-              <span>
-                <strong>{step.title}</strong>
-                <small>{step.detail}</small>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </div>
+    <div className="test-modal-content">
+      <div className="test-modal-layout">
+        {/* Linke Spalte: alles, was nur liest und den Tisch nicht bewegt. */}
+        <section className="test-column test-column--read" aria-labelledby="test-read-title">
+          <div className="test-column__head">
+            <div>
+              <h3 id="test-read-title">Lesende Befehle</h3>
+              <p className="page-modal__sub">Nur abfragen – der Tisch bleibt in Ruhe.</p>
+            </div>
+            <span className="chip good">lesend</span>
+          </div>
 
-      <details className="test-section" open>
-        <summary>
-          <span>01 · Freigabe & Status</span>
-          <span className="chip">vor jeder Bewegung</span>
-        </summary>
-        <div className="panel test-panel">
-        <div className="panel-heading">
-          <h2 className="panel-title">Hardware-Testbereich</h2>
-          <span className={`chip ${online ? 'good' : 'bad'}`}>{state}</span>
-        </div>
-        <p className="notice notice--error">
-          <strong>Vor jeder Bewegung:</strong> Sandbett freiräumen, Netzschalter (Not-Aus) erreichbar halten
-          und Mittelanschlag prüfen. Die Firmware begrenzt den Weg nicht (`soft_limits: false`).
-        </p>
-        {error && <p className="notice notice--error">{error}</p>}
-        <Toggle
-          className="test-arm"
-          danger
-          checked={armed}
-          onChange={setArmed}
-          label="Bewegung freigeben"
-          description="Erst nach dieser Freigabe sind Jog, Homing, Goto und Musterstart aktiv."
-        />
-        <dl className="facts">
-          <dt>Maschine</dt>
-          <dd>{status ? `${status.hostname || '–'} · ${status.fw}` : 'nicht erreichbar'}</dd>
-          <dt>Kinematik</dt>
-          <dd>{status?.kinematics ?? '–'}</dd>
-          <dt>Position</dt>
-          <dd>
-            θ {status ? status.theta.toFixed(2) : '–'} rad · ρ {status ? status.rho.toFixed(3) : '–'}
-          </dd>
-          <dt>Letzter Reset</dt>
-          <dd>{status?.last_reset ?? '–'}</dd>
-        </dl>
-        <div className="button-row">
-          <button type="button" className="touch-button" onClick={refresh} disabled={!online}>
-            Status neu laden
-          </button>
-          <button
-            type="button"
-            className="touch-button touch-button--danger"
-            onClick={() => void run('Bewegung', 'Stopp', () => client.stop())}
-            disabled={!online || busy !== null}
-          >
-            Stopp
-          </button>
-          <button
-            type="button"
-            className="touch-button"
-            onClick={() => void run('Bewegung', 'Freigabe ($X)', () => client.command('$X'))}
-            disabled={!canUnlock}
-          >
-            Unlock ($X)
-          </button>
-        </div>
-        {!armed && <p className="hint">Bewegungsaktionen sind aktuell gesperrt.</p>}
-        </div>
-      </details>
-
-      <details className="test-section" open>
-        <summary>
-          <span>02 · Verbindung & Protokolle</span>
-          <span className="chip">rein lesend</span>
-        </summary>
-        <p className="hint">
-          Zuerst prüfen, ob der Tisch antwortet und alle Routen erreichbar sind. Logs können anschließend
-          kopiert oder exportiert werden.
-        </p>
-        <div className="panel test-panel">
-        <div className="panel-heading">
-          <h2 className="panel-title">Verbindung & Protokolle</h2>
-        </div>
-        <div className="test-grid">
-          <button type="button" className="touch-button" onClick={() => void testLatency()} disabled={!online || busy !== null}>
-            Latenz testen
-          </button>
-          <button type="button" className="touch-button" onClick={() => void testRoutes()} disabled={!online || busy !== null}>
-            API-Routen prüfen
-          </button>
-        </div>
-        {latency && (
           <p className="notice notice--info">
-            {latency.count} Antworten · min {latency.min} ms · Ø {latency.avg} ms · max {latency.max} ms ·{' '}
-            {latency.failures} Fehler
+           Status <strong>{state}</strong>
+            {status ? (
+              <> · {status.hostname || status.mcu} · {status.fw}</>
+            ) : (
+              <> · Board nicht erreichbar</>
+            )}
+            {error && <> · {error}</>}
           </p>
-        )}
-        {routes.length > 0 && (
-          <ul className="test-results">
-            {routes.map((result) => (
-              <li key={result.route} className={result.ok ? 'good' : 'bad'}>
-                <code>{result.route}</code> · {result.ok ? `${result.ms} ms` : result.detail}
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="button-row">
-          {(['bootlog', 'log', 'coredump'] as LogSource[]).map((source) => (
+
+          <div className="test-action-list">
+            <button type="button" className="touch-button" onClick={refresh} disabled={!online}>
+              Status neu laden
+            </button>
+            <button type="button" className="touch-button" onClick={() => void testLatency()} disabled={!online || busy !== null}>
+              Latenz testen
+            </button>
+            <button type="button" className="touch-button" onClick={() => void testRoutes()} disabled={!online || busy !== null}>
+              API-Routen prüfen
+            </button>
+            <button type="button" className="touch-button" onClick={() => void loadLog('log')} disabled={!online || busy !== null}>
+              Laufendes Log
+            </button>
+            <button type="button" className="touch-button" onClick={() => void loadLog('bootlog')} disabled={!online || busy !== null}>
+              Boot-Log
+            </button>
+            <button type="button" className="touch-button" onClick={() => void loadLog('coredump')} disabled={!online || busy !== null}>
+              Crash-Report
+            </button>
+            <button type="button" className="touch-button" onClick={() => void checkSd()} disabled={!online || busy !== null}>
+              SD-Inhalt prüfen
+            </button>
+            <button type="button" className="touch-button" onClick={() => void watchPotis()} disabled={!online || watching}>
+              {watching ? 'Beobachte …' : 'Potis 5 s beobachten'}
+            </button>
+            {watching && (
+              <button type="button" className="touch-button" onClick={() => { watchAbort.current = true }}>
+                Beobachtung abbrechen
+              </button>
+            )}
+            <button type="button" className="touch-button touch-button--primary" onClick={runSelfTests}>
+              App-Selbsttest
+            </button>
+            {logText !== null && (
+              <button type="button" className="touch-button" onClick={() => void copyLog()}>
+                Protokoll kopieren
+              </button>
+            )}
             <button
-              key={source}
               type="button"
               className="touch-button"
-              onClick={() => void loadLog(source)}
-              disabled={!online || busy !== null}
+              onClick={exportProtocol}
+              disabled={selfTests.length === 0 && log.length === 0 && routes.length === 0}
             >
-              {LOG_LABELS[source]}
+              Protokoll exportieren
             </button>
-          ))}
-        </div>
-        {logText !== null && (
-          <>
+          </div>
+
+          {latency && (
+            <p className="notice notice--info">
+              {latency.count} Antworten · min {latency.min} ms · Ø {latency.avg} ms · max {latency.max} ms ·{' '}
+              {latency.failures} Fehler
+            </p>
+          )}
+          {routes.length > 0 && (
+            <ul className="test-results">
+              {routes.map((result) => (
+                <li key={result.route} className={result.ok ? 'good' : 'bad'}>
+                  <code>{result.route}</code> · {result.ok ? `${result.ms} ms` : result.detail}
+                </li>
+              ))}
+            </ul>
+          )}
+          {poti && (
+            <p className="notice notice--info">
+              {poti.samples} Messungen · Helligkeit {rangeText(poti.brightnessMin, poti.brightnessMax)} · Feed-Override{' '}
+              {rangeText(poti.overrideMin, poti.overrideMax)} %
+            </p>
+          )}
+          {selfTests.length > 0 && (
+            <ul className="test-results">
+              {selfTests.map((result) => (
+                <li key={result.id} className={result.ok ? 'good' : 'bad'}>
+                  <strong>{result.label}:</strong> {result.detail}
+                </li>
+              ))}
+            </ul>
+          )}
+          {logText !== null && (
             <pre className="test-log" aria-label={`${LOG_LABELS[logSource]} der Firmware`}>
               {logText}
             </pre>
-            <button type="button" className="touch-button" onClick={() => void copyLog()}>
-              Protokoll kopieren
-            </button>
-          </>
-        )}
-      </div>
-      </details>
+          )}
+          {sdCheck && (
+            <p className="notice notice--info">
+              {sdCheck.patterns} Muster · {sdCheck.playlists} Playlists · Clear-Dateien {sdCheck.clearFiles.length}/3
+              {sdCheck.clearFiles.length < 3 ? ' (für Clear-Modi nachlegen!)' : ''}
+            </p>
+          )}
+        </section>
 
-      <details className="test-section">
-        <summary>
-          <span>03 · Homing & Bewegung</span>
-          <span className="chip">Freigabe nötig · nur Idle</span>
-        </summary>
-        <p className="hint">
-          Erst die Firmenwerte lesen, dann die Referenzfahrt vorbereiten. Jog und Goto bewegen die Motoren direkt;
-          kleine Schritte und niedriger Vorschub sind Absicht.
-        </p>
-        <div className="panel test-panel">
-        <div className="panel-heading">
-          <h2 className="panel-title">Homing & Bewegung</h2>
-          <span className="chip">nur bei Idle</span>
-        </div>
-        <div className="test-grid">
-          <label className="field">
-            <span>Homing-Modus</span>
-            <select value={homingMode} onChange={(event) => setHomingMode(event.target.value)}>
-              <option value="crash">crash (Blindfahrt zum Anschlag)</option>
-              <option value="sensor">sensor (Endschalter)</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>Theta-Offset (°)</span>
-            <input
-              type="number"
-              min={-360}
-              max={360}
-              value={thetaOffset}
-              onChange={(event) => setThetaOffset(Number(event.target.value))}
-            />
-          </label>
-        </div>
-        <div className="button-row">
-          <button type="button" className="touch-button" onClick={() => void run('Homing', 'Werte lesen', readHomingSettings)} disabled={!online || busy !== null}>
-            Werte lesen
-          </button>
-          <button
-            type="button"
-            className="touch-button"
-            onClick={() =>
-              void (async () => {
-                await run('Homing', 'Modus setzen', () => client.command(`$Sand/HomingMode=${homingMode}`))
-                await run('Homing', 'Offset setzen', () =>
-                  client.command(`$Sand/ThetaOffset=${Math.round(thetaOffset)}`),
-                )
-                await run('Homing', 'Werte lesen', readHomingSettings)
-              })()
-            }
-            disabled={!online || busy !== null}
-          >
-            Homing-Werte setzen
-          </button>
-        </div>
-        <p className="hint">
-          Der Offset wird erst bei der <em>nächsten</em> Referenzfahrt wirksam. `startup_line0` bleibt bis zur
-          Abnahme auskommentiert.
-        </p>
-        {!confirmHome ? (
-          <button type="button" className="touch-button touch-button--danger" onClick={() => setConfirmHome(true)} disabled={!canMove}>
-            Referenzfahrt vorbereiten
-          </button>
-        ) : (
-          <div className="test-confirm">
-            <span>Blindfahrt gegen den Mittelanschlag – Sandbett und Anschlag prüfen!</span>
-            <button type="button" className="touch-button touch-button--danger" onClick={() => void homeTable()}>
-              Jetzt homen
+        {/* Rechte Spalte: alles, was Parameter oder Hardware verändert. */}
+        <section className="test-column test-column--write" aria-labelledby="test-write-title">
+          <div className="test-column__head">
+            <div>
+              <h3 id="test-write-title">Schreibende Befehle</h3>
+              <p className="page-modal__sub">LED, Homing und Bewegung – mit Freigabe und nur bei Idle.</p>
+            </div>
+            <span className="chip">aktiv</span>
+          </div>
+
+          <p className="notice notice--error">
+            <strong>Vor jeder Bewegung:</strong> Sandbett freiräumen, Netzschalter (Not-Aus) erreichbar halten
+            und Mittelanschlag prüfen. Die Firmware begrenzt den Weg nicht (`soft_limits: false`).
+          </p>
+          <Toggle
+            className="test-arm"
+            danger
+            checked={armed}
+            onChange={setArmed}
+            label="Bewegung freigeben"
+            description="Erst nach dieser Freigabe sind Jog, Homing-Fahrt, Goto und Musterstart aktiv."
+          />
+          {error && <p className="notice notice--error">{error}</p>}
+          <dl className="facts">
+            <dt>Position</dt>
+            <dd>θ {status ? status.theta.toFixed(2) : '–'} rad · ρ {status ? status.rho.toFixed(3) : '–'}</dd>
+            <dt>Kinematik</dt>
+            <dd>{status?.kinematics ?? '–'}</dd>
+            <dt>Letzter Reset</dt>
+            <dd>{status?.last_reset ?? '–'}</dd>
+          </dl>
+          {!armed && <p className="hint">Bewegungsaktionen sind aktuell gesperrt.</p>}
+          {armed && !idle && <p className="notice notice--error">Bewegungen sind nur bei Idle möglich – aktuell {state}.</p>}
+
+          <h4 className="test-subtitle">LED</h4>
+          <div className="test-action-list">
+            <button type="button" className="touch-button" onClick={() => void turnOnLed()} disabled={!online || busy !== null}>
+              LED einschalten
             </button>
-            <button type="button" className="touch-button" onClick={() => setConfirmHome(false)}>
-              Abbrechen
+            <button
+              type="button"
+              className="touch-button"
+              onClick={() => void run('LED', 'Weiss testen', () => client.setLed({ effect: 'static', color: 'FFFFFF', brightness: 255 }))}
+              disabled={!online || busy !== null}
+            >
+              LED weiß testen
+            </button>
+            <button
+              type="button"
+              className="touch-button"
+              onClick={() => void run('LED', 'Regenbogen', () => client.setLed({ effect: 'rainbow', palette: 'rainbow', brightness: 255 }))}
+              disabled={!online || busy !== null}
+            >
+              LED Regenbogen
+            </button>
+            <button
+              type="button"
+              className="touch-button"
+              onClick={() => void run('LED', 'LED aus', () => client.setLed({ effect: 'off' }))}
+              disabled={!online || busy !== null}
+            >
+              LED ausschalten
             </button>
           </div>
-        )}
-
-        <h3 className="test-subtitle">Achsen-Jog (Motor-mm)</h3>
-        <p className="hint">
-          `$J` umgeht die Kinematik wie der Crash-Home: X = θ-Motor, Y = ρ-Motor. Kleine Schritte, niedriger
-          Vorschub.
-        </p>
-        <div className="test-grid">
           <label className="field">
-            <span>Schritt (mm)</span>
-            <input type="number" min={0.01} step={0.1} value={jogDistance} onChange={(event) => setJogDistance(Number(event.target.value))} />
-          </label>
-          <label className="field">
-            <span>Vorschub (mm/min)</span>
-            <input type="number" min={1} value={jogFeed} onChange={(event) => setJogFeed(Number(event.target.value))} />
-          </label>
-        </div>
-        <div className="test-grid test-grid--four">
-          <button type="button" className="touch-button" onClick={() => void jog('X', 1)} disabled={!canMove}>
-            θ + (X+)
-          </button>
-          <button type="button" className="touch-button" onClick={() => void jog('X', -1)} disabled={!canMove}>
-            θ − (X−)
-          </button>
-          <button type="button" className="touch-button" onClick={() => void jog('Y', -1)} disabled={!canMove}>
-            ρ → Mitte (Y−)
-          </button>
-          <button type="button" className="touch-button" onClick={() => void jog('Y', 1)} disabled={!canMove}>
-            ρ → Rand (Y+)
-          </button>
-        </div>
-
-        <h3 className="test-subtitle">Position & Geschwindigkeit</h3>
-        <div className="test-grid">
-          <label className="field">
-            <span>θ absolut (rad)</span>
-            <input type="number" step={0.1} value={gotoTheta} onChange={(event) => setGotoTheta(Number(event.target.value))} />
-          </label>
-          <label className="field">
-            <span>ρ absolut (0..1)</span>
-            <input type="number" min={0} max={1} step={0.05} value={gotoRho} onChange={(event) => setGotoRho(Number(event.target.value))} />
-          </label>
-        </div>
-        <div className="button-row">
-          <button type="button" className="touch-button" onClick={() => void gotoPosition(gotoTheta, gotoRho)} disabled={!canMove}>
-            Position anfahren
-          </button>
-          <button type="button" className="touch-button" onClick={() => void gotoPosition(0, 0)} disabled={!canMove}>
-            In die Mitte
-          </button>
-          <label className="field test-inline-field">
-            <span>Feed (mm/min)</span>
-            <input type="number" min={1} value={feed} onChange={(event) => setFeed(Number(event.target.value))} />
+            <span>LED-Helligkeit ({brightness})</span>
+            <input type="range" min={0} max={255} value={brightness} onChange={(event) => setBrightness(Number(event.target.value))} />
           </label>
           <button
             type="button"
             className="touch-button"
-            onClick={() => void run('Bewegung', 'Feed setzen', () => client.setFeed(feed))}
+            onClick={() => void run('LED', 'Helligkeit setzen', () => client.setLed({ brightness }))}
             disabled={!online || busy !== null}
           >
-            Feed setzen
+            Helligkeit übernehmen
           </button>
-        </div>
-      </div>
-      </details>
 
-      <details className="test-section" open>
-        <summary>
-          <span>04 · LEDs & Potis</span>
-          <span className="chip">optisch & analog</span>
-        </summary>
-        <p className="hint">
-          Die LEDs lassen sich ohne Bewegungsfreigabe testen. Während der Poti-Beobachtung die beiden Regler
-          drehen – die Firmware meldet indirekt Helligkeit und Feed-Override.
-        </p>
-        <div className="panel test-panel">
-        <div className="panel-heading">
-          <h2 className="panel-title">LEDs & Potis</h2>
-          <span className="chip">
-            {status ? `${effectLabel(status.led.effect)} · ${status.led.brightness}` : '–'}
-          </span>
-        </div>
-        <dl className="facts">
-          <dt>Aktiver Effekt</dt>
-          <dd>{status ? effectLabel(status.led.active) : '–'}</dd>
-          <dt>Helligkeit</dt>
-          <dd>{status?.led.brightness ?? '–'} / 255</dd>
-          <dt>Override</dt>
-          <dd>{status?.led.override ?? 'keiner'}</dd>
-        </dl>
-        <div className="button-row">
-          <button type="button" className="touch-button" onClick={() => void run('LED', 'LED aus', () => client.setLed({ effect: 'off' }))} disabled={!online || busy !== null}>
-            Aus
-          </button>
-          <button
-            type="button"
-            className="touch-button"
-            onClick={() => void run('LED', 'Weiss testen', () => client.setLed({ effect: 'static', color: 'FFFFFF', brightness: 255 }))}
-            disabled={!online || busy !== null}
-          >
-            Weiß testen
-          </button>
-          <button
-            type="button"
-            className="touch-button"
-            onClick={() => void run('LED', 'Regenbogen', () => client.setLed({ effect: 'rainbow', palette: 'rainbow', brightness: 255 }))}
-            disabled={!online || busy !== null}
-          >
-            Regenbogen
-          </button>
-        </div>
-        <label className="field">
-          <span>Helligkeit ({brightness})</span>
-          <input type="range" min={0} max={255} value={brightness} onChange={(event) => setBrightness(Number(event.target.value))} />
-        </label>
-        <button
-          type="button"
-          className="touch-button"
-          onClick={() => void run('LED', 'Helligkeit setzen', () => client.setLed({ brightness }))}
-          disabled={!online || busy !== null}
-        >
-          Helligkeit übernehmen
-        </button>
-
-        <h3 className="test-subtitle">Potis (ADC)</h3>
-        <p className="hint">
-          Während der Messung die beiden Potis drehen. Beobachtet werden die wirksame LED-Helligkeit und der
-          Feed-Override aus `/sand_status` – die Firmware meldet die ADC-Werte nicht direkt.
-        </p>
-        <div className="button-row">
-          <button type="button" className="touch-button touch-button--primary" onClick={() => void watchPotis()} disabled={!online || watching}>
-            {watching ? 'Beobachte …' : 'Potis 5 s beobachten'}
-          </button>
-          {watching && (
-            <button type="button" className="touch-button" onClick={() => { watchAbort.current = true }}>
-              Abbrechen
+          <h4 className="test-subtitle">Homing einstellen</h4>
+          <div className="test-fields">
+            <label className="field">
+              <span>Homing-Modus</span>
+              <select value={homingMode} onChange={(event) => setHomingMode(event.target.value)}>
+                <option value="crash">crash (Blindfahrt zum Anschlag)</option>
+                <option value="sensor">sensor (Endschalter)</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Theta-Offset (°)</span>
+              <input
+                type="number"
+                min={-360}
+                max={360}
+                value={thetaOffset}
+                onChange={(event) => setThetaOffset(Number(event.target.value))}
+              />
+            </label>
+          </div>
+          <div className="test-action-list">
+            <button type="button" className="touch-button" onClick={() => void run('Homing', 'Werte lesen', readHomingSettings)} disabled={!online || busy !== null}>
+              Homing-Werte lesen
             </button>
-          )}
-        </div>
-        {poti && (
-          <p className="notice notice--info">
-            {poti.samples} Messungen · Helligkeit {rangeText(poti.brightnessMin, poti.brightnessMax)} · Feed-Override{' '}
-            {rangeText(poti.overrideMin, poti.overrideMax)} %
+            <button type="button" className="touch-button" onClick={() => void setHoming()} disabled={!online || busy !== null}>
+              Homing einstellen
+            </button>
+            {!confirmHome ? (
+              <button type="button" className="touch-button touch-button--danger" onClick={() => setConfirmHome(true)} disabled={!canMove}>
+                Referenzfahrt vorbereiten
+              </button>
+            ) : (
+              <div className="test-confirm">
+                <span>Blindfahrt gegen den Mittelanschlag – Sandbett und Anschlag prüfen!</span>
+                <button type="button" className="touch-button touch-button--danger" onClick={() => void homeTable()}>
+                  Jetzt homen
+                </button>
+                <button type="button" className="touch-button" onClick={() => setConfirmHome(false)}>
+                  Abbrechen
+                </button>
+              </div>
+            )}
+          </div>
+          <p className="hint">
+            Der Offset wird erst bei der <em>nächsten</em> Referenzfahrt wirksam. `startup_line0` bleibt bis zur
+            Abnahme auskommentiert.
           </p>
-        )}
-      </div>
-      </details>
 
-      <details className="test-section">
-        <summary>
-          <span>05 · SD-Karte & Testmuster</span>
-          <span className="chip">Dateien</span>
-        </summary>
-        <p className="hint">
-          Prüfe die Clear-Dateien, bevor du Playlists mit Clear-Modi verwendest. Das Testmuster wird bewusst mit
-          <code> clear=none</code> gestartet.
-        </p>
-        <div className="panel test-panel">
-        <div className="panel-heading">
-          <h2 className="panel-title">SD-Karte & Testmuster</h2>
-          {sdCheck && <span className="chip">{sdCheck.patterns} Muster</span>}
-        </div>
-        <div className="button-row">
-          <button type="button" className="touch-button" onClick={() => void checkSd()} disabled={!online || busy !== null}>
-            SD prüfen
-          </button>
-          <button type="button" className="touch-button" onClick={() => void uploadTestPattern()} disabled={!online || busy !== null}>
-            Testmuster hochladen
-          </button>
-          <button type="button" className="touch-button touch-button--primary" onClick={() => void startTestPattern()} disabled={!canMove}>
-            Testmuster starten
-          </button>
-          <button type="button" className="touch-button" onClick={() => void deleteTestPattern()} disabled={!online || busy !== null}>
-            Testmuster löschen
-          </button>
-        </div>
-        {sdCheck && (
-          <p className="notice notice--info">
-            {sdCheck.patterns} Muster · {sdCheck.playlists} Playlists · Clear-Dateien {sdCheck.clearFiles.length}/3
-            {sdCheck.clearFiles.length < 3 ? ' (für Clear-Modi nachlegen!)' : ''}
+          <h4 className="test-subtitle">Bewegung</h4>
+          <p className="hint">
+            Schritt und Vorschub gelten für alle Pfeiltasten. X ist der θ-Motor, Y der ρ-Motor; kleine Schritte
+            sind Absicht.
           </p>
-        )}
-        <p className="hint">Testmuster: <code>{TEST_PATTERN_PATH}</code>, Start immer mit <code>clear=none</code>.</p>
-      </div>
-      </details>
+          <div className="test-fields">
+            <label className="field">
+              <span>Schritt (mm)</span>
+              <input type="number" min={0.01} step={0.1} value={jogDistance} onChange={(event) => setJogDistance(Number(event.target.value))} />
+            </label>
+            <label className="field">
+              <span>Vorschub (mm/min)</span>
+              <input type="number" min={1} value={jogFeed} onChange={(event) => setJogFeed(Number(event.target.value))} />
+            </label>
+          </div>
+          <div className="test-pad" role="group" aria-label="Richtungssteuerung">
+            <span />
+            <button
+              type="button"
+              className="touch-button test-pad__button"
+              aria-label="Nach oben: rho zum Rand (Y plus)"
+              title="Nach oben: ρ → Rand (Y+)"
+              onClick={() => void jog('Y', 1)}
+              disabled={!canMove}
+            >
+              ↑
+            </button>
+            <span />
+            <button
+              type="button"
+              className="touch-button test-pad__button"
+              aria-label="Nach links: theta minus (X minus)"
+              title="Nach links: θ− (X−)"
+              onClick={() => void jog('X', -1)}
+              disabled={!canMove}
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              className="touch-button touch-button--danger test-pad__button"
+              aria-label="Sofort stopp"
+              title="Stopp"
+              onClick={() => void run('Bewegung', 'Stopp', () => client.stop())}
+              disabled={!online || busy !== null}
+            >
+              ■
+            </button>
+            <button
+              type="button"
+              className="touch-button test-pad__button"
+              aria-label="Nach rechts: theta plus (X plus)"
+              title="Nach rechts: θ+ (X+)"
+              onClick={() => void jog('X', 1)}
+              disabled={!canMove}
+            >
+              →
+            </button>
+            <span />
+            <button
+              type="button"
+              className="touch-button test-pad__button"
+              aria-label="Nach unten: rho zur Mitte (Y minus)"
+              title="Nach unten: ρ → Mitte (Y−)"
+              onClick={() => void jog('Y', -1)}
+              disabled={!canMove}
+            >
+              ↓
+            </button>
+            <span />
+          </div>
+          <p className="hint">↑ Rand (Y+) · ↓ Mitte (Y−) · ← θ− (X−) · → θ+ (X+). Stopp sitzt in der Mitte.</p>
 
-      <details className="test-section" open>
-        <summary>
-          <span>06 · App-Selbsttest & Protokoll</span>
-          <span className="chip">{log.length} Ereignisse</span>
-        </summary>
-        <p className="hint">
-          Der Selbsttest prüft nur die Browser-App. Das exportierte Protokoll enthält zusätzlich alle
-          Firmware-Routen und Ereignisse der Sitzung.
-        </p>
-        <div className="panel test-panel">
-        <div className="panel-heading">
-          <h2 className="panel-title">App-Selbsttest & Protokoll</h2>
-        </div>
-        <div className="button-row">
-          <button
-            type="button"
-            className="touch-button touch-button--primary"
-            onClick={() => {
-              const results = runAppSelfTests(status, baseUrl)
-              setSelfTests(results)
-              for (const result of results) {
-                addEntry('Selbsttest', result.label, result.ok, result.detail)
-              }
-              refresh()
-            }}
-          >
-            Selbsttest ausführen
-          </button>
-          <button type="button" className="touch-button" onClick={exportProtocol} disabled={selfTests.length === 0 && log.length === 0 && routes.length === 0}>
-            Protokoll exportieren
-          </button>
-        </div>
-        {selfTests.length > 0 && (
-          <ul className="test-results">
-            {selfTests.map((result) => (
-              <li key={result.id} className={result.ok ? 'good' : 'bad'}>
-                <strong>{result.label}:</strong> {result.detail}
-              </li>
-            ))}
-          </ul>
-        )}
+          <h4 className="test-subtitle">Zu einer Koordinate</h4>
+          <div className="test-fields">
+            <label className="field">
+              <span>θ absolut (rad)</span>
+              <input type="number" step={0.1} value={gotoTheta} onChange={(event) => setGotoTheta(Number(event.target.value))} />
+            </label>
+            <label className="field">
+              <span>ρ absolut (0..1)</span>
+              <input type="number" min={0} max={1} step={0.05} value={gotoRho} onChange={(event) => setGotoRho(Number(event.target.value))} />
+            </label>
+          </div>
+          <div className="test-action-list">
+            <button type="button" className="touch-button touch-button--primary" onClick={() => void gotoPosition(gotoTheta, gotoRho)} disabled={!canMove}>
+              Zu dieser Koordinate bewegen
+            </button>
+            <button type="button" className="touch-button" onClick={() => void gotoPosition(0, 0)} disabled={!canMove}>
+              In die Mitte
+            </button>
+            <label className="field">
+              <span>Feed (mm/min)</span>
+              <input type="number" min={1} value={feed} onChange={(event) => setFeed(Number(event.target.value))} />
+            </label>
+            <button
+              type="button"
+              className="touch-button"
+              onClick={() => void run('Bewegung', 'Feed setzen', () => client.setFeed(feed))}
+              disabled={!online || busy !== null}
+            >
+              Feed setzen
+            </button>
+            <button
+              type="button"
+              className="touch-button"
+              onClick={() => void run('Bewegung', 'Freigabe ($X)', () => client.command('$X'))}
+              disabled={!canUnlock}
+            >
+              Unlock ($X)
+            </button>
+          </div>
+
+          <h4 className="test-subtitle">Testmuster</h4>
+          <p className="hint">Testmuster: <code>{TEST_PATTERN_PATH}</code>, Start immer mit <code>clear=none</code>.</p>
+          <div className="test-action-list">
+            <button type="button" className="touch-button" onClick={() => void uploadTestPattern()} disabled={!online || busy !== null}>
+              Testmuster hochladen
+            </button>
+            <button type="button" className="touch-button" onClick={() => void startTestPattern()} disabled={!canMove}>
+              Testmuster starten
+            </button>
+            <button type="button" className="touch-button" onClick={() => void deleteTestPattern()} disabled={!online || busy !== null}>
+              Testmuster löschen
+            </button>
+          </div>
+
+          <p className="hint">
+            Aktiver LED-Effekt: {status ? effectLabel(status.led.effect) : '–'} · Helligkeit{' '}
+            {status?.led.brightness ?? '–'} / 255 · Override {status?.led.override ?? 'keiner'}
+          </p>
+        </section>
       </div>
-      </details>
 
       {log.length > 0 && (
-        <details className="panel thr-panel">
+        <details className="panel thr-panel test-event-log">
           <summary>Testprotokoll ({log.length} Ereignisse)</summary>
           <div className="panel-body">
             <ul className="test-results">
@@ -872,6 +815,6 @@ export function TestPanel({ client, status, error, baseUrl, mode, refresh }: Tes
           </div>
         </details>
       )}
-    </>
+    </div>
   )
 }

@@ -67,7 +67,7 @@ describe('Muster-Tab', () => {
 
   it('zeigt zwei Kacheln fuer Muster und Playlist', () => {
     const html = renderToString(
-      <PatternTab client={client} status={null} onChanged={() => {}} />,
+      <PatternTab client={client} onChanged={() => {}} />,
     )
     // Die Kacheln oeffnen die Verwaltung; das Plus sitzt im jeweiligen Dialog
     // und ist deshalb im geschlossenen Zustand noch nicht im HTML.

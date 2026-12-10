@@ -14,6 +14,7 @@
 
 import { useEffect, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
+import { ConfirmDialog } from './ConfirmDialog'
 import { PatternThumb } from './PatternThumb'
 import { PlusIcon } from './PlusIcon'
 import { withoutExtension } from './PlaylistDialog'
@@ -110,6 +111,8 @@ export function PlaylistPanel({
   const [busy, setBusy] = useState<string | null>(null)
   const [localMessage, setMessage] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
+  /** Dateiname der Playlist, fuer die der Loeschdialog offen ist. */
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -131,8 +134,13 @@ export function PlaylistPanel({
     }
   }, [client, refreshKey, reload])
 
-  async function removePlaylist(filename: string) {
-    if (!window.confirm(`Playlist "${withoutExtension(filename)}" wirklich löschen?`)) return
+  function askRemovePlaylist(filename: string) {
+    setDeleteTarget(filename)
+  }
+
+  async function removeConfirmed() {
+    if (!deleteTarget) return
+    const filename = deleteTarget
     setBusy(`Löschen ${filename}`)
     setMessage(null)
     try {
@@ -144,11 +152,13 @@ export function PlaylistPanel({
       setMessage(`Löschen: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setBusy(null)
+      setDeleteTarget(null)
     }
   }
 
   return (
-    <div className="playlist-manage">
+    <>
+      <div className="playlist-manage">
       <div className={`studio-section-head${compactHeader ? ' studio-section-head--compact' : ''}`}>
         {!compactHeader && <h3>Playlists</h3>}
         <button
@@ -173,7 +183,7 @@ export function PlaylistPanel({
             filename={filename}
             busy={busy !== null}
             onEdit={() => onEdit(filename)}
-            onDelete={() => void removePlaylist(filename)}
+            onDelete={() => askRemovePlaylist(filename)}
           />
         ))}
       </div>
@@ -190,6 +200,17 @@ export function PlaylistPanel({
           {externalMessage ?? localMessage}
         </p>
       )}
-    </div>
+      </div>
+
+      {deleteTarget && (
+        <ConfirmDialog
+          title="Playlist löschen"
+          description={`Playlist „${withoutExtension(deleteTarget)}“ wirklich von der SD-Karte löschen?`}
+          busy={busy !== null}
+          onConfirm={() => void removeConfirmed()}
+          onCancel={() => setDeleteTarget(null)}
+        />
+      )}
+    </>
   )
 }

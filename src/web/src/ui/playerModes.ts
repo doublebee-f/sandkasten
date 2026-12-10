@@ -24,6 +24,10 @@ export interface RepeatState {
   mode: RepeatMode
   /** Urspruengliche Playlist, damit "aus" sie wiederherstellen kann. */
   source?: string
+  /** Shuffle ist ein eigener Toggle und schaltet Repeat nicht mehr ab. */
+  shuffle?: boolean
+  /** Vom Player gewaehltes Muster, das die Wiederholung weiterverwendet. */
+  pick?: string
 }
 
 /** interne Playlist-Dateien; mit Unterstrich, damit sie oben einsortiert werden. */
@@ -113,7 +117,7 @@ export function pickRandomPattern(patterns: string[], current = ''): string | nu
  * Pause, Clear und die Musterzeilen bleiben unverändert. Der Parser der
  * Firmware liest Direktiven nur vor dem ersten Muster.
  */
-export function withRepeatDirective(content: string, loop: boolean): string {
+export function withRepeatDirective(content: string, loop: boolean, shuffle = false): string {
   const lines = content.split(/\r?\n/)
   const firstPattern = lines.findIndex((line) => {
     const text = line.trim()
@@ -122,13 +126,17 @@ export function withRepeatDirective(content: string, loop: boolean): string {
   const end = firstPattern < 0 ? lines.length : firstPattern
   const header = lines
     .slice(0, end)
-    .filter((line) => !/^\s*#\s*(repeat|mode)\s*=/i.test(line))
+    .filter((line) => !/^\s*#\s*(repeat|mode|shuffle)\s*=/i.test(line))
     .filter((line) => line.trim().length > 0)
   const items = lines
     .slice(end)
     .map((line) => line.split('#')[0].trim())
     .filter((line) => line.length > 0)
-  return [...header, `# mode=${loop ? 'loop' : 'single'}`, ...items].join('\n') + '\n'
+  // `# shuffle=on` ist die Firmware-Direktive fuer gemischte Reihenfolge.
+  // Sie wird nur geschrieben, wenn Shuffle aktiv ist; sonst bleibt die
+  // bestehende Zeile einfach weg (wie bisher bei repeat/mode).
+  return [...header, `# mode=${loop ? 'loop' : 'single'}`, ...(shuffle ? ['# shuffle=on'] : []), ...items]
+    .join('\n') + '\n'
 }
 
 /** Inhalt der temporären Playlist für den gewünschten Wiederholungsmodus. */
@@ -137,17 +145,18 @@ export function repeatPlaylistContent(
   current: string,
   patterns: string[],
   original?: string | null,
+  shuffle = false,
 ): string {
   const currentPath = playlistPath(current)
   if (mode === 'one') {
     return currentPath
-      ? buildPlaylistContent([currentPath], { ...DEFAULT_PLAYLIST_SETTINGS, repeat: true })
+      ? buildPlaylistContent([currentPath], { ...DEFAULT_PLAYLIST_SETTINGS, repeat: true, shuffle })
       : ''
   }
-  if (original) return withRepeatDirective(original, true)
+  if (original) return withRepeatDirective(original, true, shuffle)
   return buildPlaylistContent(
     patterns.map(playlistPath).filter((path) => /\.thr$/i.test(path)),
-    { ...DEFAULT_PLAYLIST_SETTINGS, repeat: true },
+    { ...DEFAULT_PLAYLIST_SETTINGS, repeat: true, shuffle },
   )
 }
 
@@ -161,7 +170,12 @@ export function readRepeatState(): RepeatState {
     const mode = REPEAT_ORDER.includes(parsed.mode as RepeatMode)
       ? (parsed.mode as RepeatMode)
       : 'off'
-    return { mode, source: typeof parsed.source === 'string' ? parsed.source : undefined }
+    return {
+      mode,
+      source: typeof parsed.source === 'string' ? parsed.source : undefined,
+      shuffle: parsed.shuffle === true,
+      pick: typeof parsed.pick === 'string' ? parsed.pick : undefined,
+    }
   } catch {
     return { mode: 'off' }
   }

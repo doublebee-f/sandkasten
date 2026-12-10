@@ -50,7 +50,7 @@ und Config zusammenpassen:
 - [ ] Endschalter-Logik (NO/NC) ist in beiden Dokumenten gleich beschrieben.
 - [ ] SD-Card-Detect ist `NO_PIN`.
 - [ ] LED-Datenpin ist ein echtes GPIO (kein I2SO-Pin, kein geteiltes Endschalter-Netz).
-- [ ] Poti-Eingänge (`analog_controls`) sind frei von störenden Pull-Ups und als ADC1 nutzbar.
+- [ ] Poti-Eingänge (`analog_controls`) sind frei von störenden Pull-Ups und als ADC1 nutzbar (Poti 1 = EXP1 Pin 8, Poti 2 = Z−-Header mit Spannungsteiler).
 - [ ] Not-Aus ist geprüft und funktioniert unabhängig von der Software (Übergang: Netzschalter).
 - [ ] Pinout ist mit Datum und Verantwortlichem versioniert.
 
@@ -159,20 +159,26 @@ liegen dort.
 
 ## 7. Potis
 
-Poti 1 = LED-Helligkeit, Poti 2 = Feedrate-Override. Die ADC-Auswertung
-(`analog_controls:`, `AnalogControls`) ist implementiert und inzwischen auch in
-der Produktiv-Config `hardware/fluidnc/config.yaml` aktiv (gpio.32/33). Die
-mV-Grenzen sind Startwerte (0/3100 mV) und müssen nach dem Aufbau kalibriert
-werden. Der Testbereich beobachtet die Wirkung über
-`/sand_status.led.brightness` und `.feed_override` (die Firmware meldet keine
-rohen ADC-Werte).
+Poti 1 = LED-Helligkeit (**gpio.33** = EXP1 Pin 8 / `LCD_RS`), Poti 2 =
+Feedrate-Override (**gpio.34** = Z−-Header Pin „S"). Beides sind ADC1-Eingänge;
+**gpio.32 wird bewusst nicht verwendet**, weil dort am V2.1 der Laser-TTL-Ausgang
+(Treiberstufe) liegt. Die ADC-Auswertung (`analog_controls:`, `AnalogControls`)
+ist implementiert und in der Produktiv-Config `hardware/fluidnc/config.yaml`
+aktiv. Die mV-Grenzen sind Startwerte (0/3100 mV) und müssen nach dem Aufbau
+kalibriert werden; gpio.34 läuft über die 5-V-Eingangskonditionierung des
+Endstop-Headers und erreicht daher nicht die vollen 3,3 V. Der Testbereich
+beobachtet die Wirkung über `/sand_status.led.brightness` und `.feed_override`
+(die Firmware meldet keine rohen ADC-Werte).
 
 - Nur 3,3 V an die ADC-Eingänge, **niemals 5 V**; 10-kΩ-Linearpotis, 100 nF gegen GND.
-- [x] Eingänge laut `config.yaml` (ADC1) als durch Code/Board vorgegeben übernehmen.
-- [x] `analog_controls:` in `hardware/fluidnc/config.yaml` und `src/firmware/FluidNC/data/config.yaml` identisch (Stand 2026-11-23).
-- [ ] Pull-Ups/Treiberstufe an gpio.32 (TTL) und gpio.33 (Makro) prüfen.
-- [ ] Nach dem Verdrahten die mV-Grenzen beider Potis kalibrieren.
-- [ ] Potis am V2.1 verdrahten.
+- 3,3 V und GND vom **I²C-Header** abnehmen, nicht vom „V"-Pin des Z−-Headers (5 V).
+- gpio.34 ist frei, weil die Z-Achse eine Dummy-Achse ist (`limit_neg_pin: NO_PIN`);
+  die Endschalter bleiben auf gpio.36/35.
+- [x] Eingänge laut `config.yaml` (ADC1) festgelegt (Entscheidung Nr. 10).
+- [x] `analog_controls:` in `hardware/fluidnc/config.yaml` und `src/firmware/FluidNC/data/config.yaml` identisch (Stand 2026-12-03).
+- [x] Potis am V2.1 verdrahten: Poti 1 → gpio.33 (EXP1 Pin 8), Poti 2 → gpio.34 (Z−).
+- [ ] Funktion prüfen: Poti 1 muss den App-Regler bzw. `$LED/Brightness` überstimmen, Poti 2 den Feed (10–200 %).
+- [ ] Nach dem Verdrahten die mV-Grenzen kalibrieren; bei gpio.34 `feed_max_mv` auf den gemessenen Maximalwert setzen.
 
 ## 8. Strom, Not-Aus & Sicherheit
 

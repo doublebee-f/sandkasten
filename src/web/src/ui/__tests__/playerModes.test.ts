@@ -85,3 +85,35 @@ describe('temporäre Playlists', () => {
     expect(content).not.toContain('# repeat=off')
   })
 })
+
+describe('Shuffle zusammen mit Wiederholung', () => {
+  it('schreibt die Shuffle-Direktive nur bei aktiver Zufallswiedergabe', () => {
+    const original = '# shuffle=off\n# mode=single\n# pause=15\n/patterns/a.thr\n'
+    expect(withRepeatDirective(original, true, true)).toBe(
+      '# pause=15\n# mode=loop\n# shuffle=on\n/patterns/a.thr\n',
+    )
+    expect(withRepeatDirective(original, true)).toBe(
+      '# pause=15\n# mode=loop\n/patterns/a.thr\n',
+    )
+  })
+
+  it('baut eine gemischte Endlos-Playlist aus allen Mustern', () => {
+    const content = repeatPlaylistContent(
+      'all',
+      '/sd/patterns/a.thr',
+      ['/sd/patterns/a.thr', '/sd/patterns/b.thr'],
+      undefined,
+      true,
+    )
+    expect(content).toContain('# shuffle=on')
+    expect(content).toContain('# repeat=on')
+    expect(content).toContain('/patterns/a.thr')
+    expect(content).toContain('/patterns/b.thr')
+  })
+
+  it('behält den Zufallstreffer als einziges Muster bei „Aktuelles"', () => {
+    const content = repeatPlaylistContent('one', '/sd/patterns/zufall.thr', [], null, true)
+    expect(content).toContain('/patterns/zufall.thr')
+    expect(content.split('/patterns/')).toHaveLength(2)
+  })
+})

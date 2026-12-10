@@ -428,6 +428,13 @@ code {
   border-color: rgba(248, 113, 113, 0.3);
 }
 
+/* Aktiver Freihandmodus: der Knopf bleibt gedrueckt, bis er beendet wird. */
+.touch-button--active {
+  background: var(--accent);
+  border-color: transparent;
+  color: #09090b;
+}
+
 .button-stack {
   display: flex;
   flex-direction: column;
@@ -577,32 +584,11 @@ code {
   background: rgba(24, 24, 27, 0.5);
 }
 
-/* Anzeige und Sand-Optik stehen in einem Raster. Auf schmalen Geraeten
-   gestapelt, ab etwa 36rem nebeneinander - so sind Bett und Regler gleichzeitig
-   sichtbar, ohne dass ein Modal die Anzeige verdeckt. */
-.sandbed-layout {
-  display: grid;
-  gap: 14px;
-  align-items: start;
-}
-
 .sandbed-controls {
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 1.5rem;
   background: rgba(24, 24, 27, 0.5);
-}
-
-.sandbed-controls__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.sandbed-controls__head h3 {
-  font-size: 1rem;
-  font-weight: 650;
 }
 
 .sandbed-controls .hint {
@@ -612,6 +598,57 @@ code {
 .sandbed-controls .touch-button {
   width: 100%;
   margin-top: 10px;
+}
+
+/* Dialog der Sand-Optik: Die Vorschau bleibt beim Scrollen der langen
+   Reglerliste sichtbar, damit jede Aenderung sofort vergleichbar ist. */
+.sand-style-modal .page-modal__body {
+  padding: 14px 16px;
+}
+
+.sand-style-dialog__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.sand-style-dialog__preview {
+  position: sticky;
+  top: 0;
+}
+
+.sand-style-preview {
+  position: relative;
+  width: 100%;
+  max-width: 22rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.sand-style-dialog__controls {
+  min-width: 0;
+}
+
+.sand-style-dialog__controls .sand-presets {
+  margin-top: 0;
+}
+
+@media (max-width: 900px) {
+  .sand-style-dialog__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sand-style-dialog__preview {
+    position: static;
+  }
+
+  .sand-style-preview {
+    max-width: 18rem;
+    margin: 0 auto;
+  }
 }
 
 /* Schnellwahl und gruppierte Feineinstellungen der Sand-Optik. */
@@ -695,41 +732,31 @@ code {
   }
 }
 
-@media (min-width: 36rem) {
-  .sandbed-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  /* Etwas kleiner, damit Karte und Regler in die 42rem-App passen. */
-  .sandbed-layout .sand-bed {
-    max-width: 18rem;
-  }
-}
-
-/* Statuspunkt direkt in der Live-Anzeige (statt eigener Kopfzeile). */
+/* Statuspunkt oben links in der Live-Anzeige - rechts oben sitzen die
+   runden Aktionsknöpfe, daher bleibt die Anzeige dort frei. */
 .sandbed-card > .status-dot {
   position: absolute;
   z-index: 2;
   top: 14px;
-  right: 16px;
+  left: 16px;
 }
 
+/* θ/ρ stehen unter dem Sandbett statt darüber zu liegen. */
 .metric-stack {
-  position: absolute;
-  top: 4.4rem;
-  right: 20px;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-direction: row;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .metric {
-  min-width: 4.5rem;
+  flex: 1;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: rgba(9, 9, 11, 0.8);
   padding: 6px 10px;
-  text-align: right;
+  text-align: center;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
 }
 
@@ -1066,6 +1093,15 @@ code {
   gap: 16px;
 }
 
+/* Bestätigungsdialog für Löschaktionen: schmal und über anderen Dialogen. */
+.confirm-modal {
+  max-width: 22rem;
+}
+
+.confirm-modal .hint {
+  margin: 0;
+}
+
 /* Feste Dialoge: LED-Editor, Musterbibliothek und Playlists nutzen dieselbe
    Aufteilung. Kopf- und Fusszeile stehen, nur der Inhalt scrollt - beim
    Wechsel der LED-Tabs aendert sich dadurch nicht die Hoehe des Modals. */
@@ -1191,9 +1227,17 @@ code {
   margin-top: 0;
 }
 
-/* Im grossen Dialog duerfen die Raster den ganzen Platz nutzen; gescrollt
-   wird nur im festen Inhaltsbereich. */
-.page-modal .library-list,
+/* Im grossen Dialog duerfen die Karten den ganzen Platz nutzen; gescrollt
+   wird nur im festen Inhaltsbereich. Die Musterbibliothek bleibt bewusst
+   einspaltig, damit die Vorschaubilder gut vergleichbar sind. */
+.page-modal .library-list {
+  display: flex;
+  flex-direction: column;
+  align-content: start;
+  gap: 10px;
+  margin: 0;
+}
+
 .page-modal .playlist-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
@@ -1205,6 +1249,27 @@ code {
 .page-modal .pattern-grid--compact {
   max-height: none;
   overflow: visible;
+}
+
+/* Grossansicht einer Mustervorschau ueber der Bibliothek. */
+.preview-modal-backdrop {
+  background: rgba(0, 0, 0, 0.82);
+}
+
+.preview-modal {
+  width: min(34rem, 100%);
+  height: min(100%, 38rem);
+}
+
+.preview-modal__body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.preview-modal__thumb {
+  width: min(28rem, 70vh, 100%);
+  height: min(28rem, 70vh, 100%);
 }
 
 @keyframes modal-pop {
@@ -1252,9 +1317,8 @@ code {
 
 .tab-bar__inner {
   display: grid;
-  /* Vier Tabs: mit drei Spalten rutschte „Einstellungen" in eine zweite
-     Zeile und die hoehere Leiste verdeckte die Player-Leiste. */
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Genau drei Tabs: Muster, Steuerung, Einstellungen. */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   max-width: 42rem;
   margin: 0 auto;
@@ -1315,35 +1379,23 @@ code {
   backdrop-filter: blur(24px);
 }
 
-.player-progress {
-  height: 4px;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.player-progress__fill {
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.4s linear;
-}
-
 .player-body {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 8px 12px;
 }
 
 .player-cover-button {
   display: flex;
   min-width: 0;
-  flex: 1;
+  flex: none;
   align-items: center;
-  gap: 12px;
   border: 0;
   background: transparent;
   padding: 0;
   color: inherit;
-  text-align: left;
 }
 
 .player-cover {
@@ -1385,6 +1437,16 @@ code {
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+.player-play {
+  height: 2.75rem;
+  width: 2.75rem;
+}
+
+.player-play svg {
+  height: 1.3rem;
+  width: 1.3rem;
 }
 
 .player-subtitle--error {
@@ -1500,16 +1562,17 @@ code {
   width: min(14rem, 62vw);
   aspect-ratio: 1;
   border-radius: 999px;
-  background: radial-gradient(circle, #18181b 0 46%, rgba(255, 215, 73, 0.08) 47% 48%, #09090b 49%);
-  box-shadow: 0 0 28px var(--accent-soft);
+  /* Nur eine sehr dezente Grundfläche; das Licht kommt von den LEDs selbst. */
+  background: radial-gradient(circle, #18181b 0 46%, rgba(255, 215, 73, 0.025) 47% 48%, #09090b 49%);
+  box-shadow: 0 0 12px rgba(255, 215, 73, 0.04);
 }
 
 .led-preview__ring--mini {
   --led-radius: 1.15rem;
   --led-dot: 0.3rem;
   width: 2.8rem;
-  box-shadow: 0 0 12px var(--accent-soft);
-  background: radial-gradient(circle, #18181b 0 40%, rgba(255, 215, 73, 0.1) 42% 46%, #09090b 48%);
+  box-shadow: 0 0 6px rgba(255, 215, 73, 0.03);
+  background: radial-gradient(circle, #18181b 0 40%, rgba(255, 215, 73, 0.03) 42% 46%, #09090b 48%);
 }
 
 .led-preview__dot {
@@ -1521,7 +1584,12 @@ code {
   margin: calc(var(--led-dot) / -2);
   border-radius: 999px;
   background: var(--led-color, #27272a);
-  box-shadow: 0 0 10px var(--led-color, transparent);
+  /* Drei weiche Hofe statt eines einzelnen Punkts: die LEDs leuchten jetzt
+     deutlich in den umliegenden Bereich, ohne dass der Ring selbst glueht. */
+  box-shadow:
+    0 0 5px var(--led-color, transparent),
+    0 0 14px var(--led-color, transparent),
+    0 0 28px var(--led-color, transparent);
   transform: rotate(var(--led-angle)) translateY(calc(-1 * var(--led-radius)));
 }
 
@@ -1583,7 +1651,7 @@ code {
   justify-content: center;
   border: 1px solid var(--line);
   border-radius: 1.25rem;
-  background: radial-gradient(circle at 50% 50%, rgba(255, 215, 73, 0.07), rgba(9, 9, 11, 0.9));
+  background: radial-gradient(circle at 50% 50%, rgba(255, 215, 73, 0.025), rgba(9, 9, 11, 0.9));
   padding: 14px;
 }
 
@@ -1856,6 +1924,93 @@ code {
   font-size: 0.8rem;
 }
 
+/* Die Farbe wird im eigenen Modal gewaehlt; hier steht nur die aktuelle
+   Farbe als sichtbarer Auslöser. */
+.led-color-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #09090b;
+  padding: 8px 10px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.led-color-button:hover:not(:disabled) {
+  border-color: var(--accent-line);
+}
+
+.led-color-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.led-color-button__swatch {
+  height: 2rem;
+  width: 2rem;
+  flex: none;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  box-shadow: 0 0 12px currentColor;
+}
+
+.led-color-button__text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.led-color-button__text code {
+  color: var(--accent);
+  font-size: 0.75rem;
+}
+
+.led-color-modal .modal__body {
+  gap: 18px;
+}
+
+.led-color-modal__preview {
+  padding: 8px;
+}
+
+.led-color-modal__preview .led-preview__ring {
+  --led-radius: 2.5rem;
+  --led-dot: 0.34rem;
+  width: 6.5rem;
+}
+
+.color-field--large {
+  padding: 10px 14px;
+}
+
+.color-field--large input[type='color'] {
+  height: 2.8rem;
+  width: 3.6rem;
+}
+
+.led-color-presets {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.led-color-presets__item {
+  aspect-ratio: 1;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.led-color-presets__item:hover {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .icon-button--danger:hover:not(:disabled) {
   background: rgba(248, 113, 113, 0.12);
   color: #fca5a5;
@@ -1966,11 +2121,31 @@ code {
 .library-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: rgba(9, 9, 11, 0.5);
-  padding: 8px;
+  padding: 10px;
+}
+
+/* Die Vorschau ist bewusst ein Button: antippen oeffnet die Grossansicht. */
+.library-item__preview {
+  display: block;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.library-item__preview .thumb {
+  transition: transform 0.15s ease-out;
+}
+
+.library-item__preview:hover .thumb {
+  transform: scale(1.03);
 }
 
 .library-item__text {
@@ -2916,6 +3091,14 @@ code {
   font-size: 1rem;
 }
 
+/* Schritt 1 und 3 sind schmale Formulare; nur Schritt 2 braucht die ganze
+   Breite fuer Vorschau und Layerarbeit. */
+.studio-wizard__step {
+  width: 100%;
+  max-width: 28rem;
+  margin: 0 auto;
+}
+
 .studio-wizard__preview {
   flex: none;
 }
@@ -3041,6 +3224,18 @@ code {
   stroke-opacity: 0.6;
   stroke-width: 0.3;
   stroke-dasharray: 1.4 1.6;
+}
+
+/* Live-Linie beim Freihandzeichnen: deutlich heller als gespeicherte Pfade
+   und ohne Trefferflaeche, damit die Geste nicht unterbrochen wird. */
+.studio-preview__draw {
+  fill: none;
+  stroke: var(--accent);
+  stroke-opacity: 1;
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
 }
 
 .studio-preview__marker {
@@ -3492,105 +3687,10 @@ code {
   }
 }
 
-/* --- Hardware-Testbereich (Einstellungen) ------------------------------ */
-/* Eigenentwicklung: eigenstaendiger Bereich mit Sicherheitsfreigabe, der
-   bewusst deutlich von den normalen Bedien-Panels abgesetzt ist. */
-
-/* Eigenes Prototyptesting-Blatt: Checkliste oben, darunter aufklappbare
-   Gruppen. Gefährliche Abschnitte sind standardmäßig zu. */
-.test-intro {
-  border-color: rgba(255, 215, 73, 0.35);
-}
-
-.test-steps {
-  display: grid;
-  gap: 8px;
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.test-steps li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.02);
-  padding: 9px 11px;
-}
-
-.test-steps__number {
-  flex: none;
-  color: var(--accent);
-  font-size: 0.75rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.test-steps strong,
-.test-steps small {
-  display: block;
-}
-
-.test-steps strong {
-  font-size: 0.8rem;
-}
-
-.test-steps small {
-  margin-top: 2px;
-  color: var(--dim);
-  font-size: 0.7rem;
-  line-height: 1.4;
-}
-
-.test-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.test-section > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: rgba(24, 24, 27, 0.65);
-  padding: 11px 13px;
-  color: var(--text);
-  font-size: 0.85rem;
-  font-weight: 650;
-  cursor: pointer;
-  list-style: none;
-}
-
-.test-section > summary::-webkit-details-marker {
-  display: none;
-}
-
-.test-section > summary::after {
-  content: '＋';
-  color: var(--dim);
-  font-size: 0.9rem;
-}
-
-.test-section[open] > summary::after {
-  content: '−';
-}
-
-.test-section > .hint {
-  margin: 0;
-}
-
-.test-panel {
-  border-color: rgba(255, 215, 73, 0.28);
-}
-
-.test-panel > .notice:first-of-type {
-  margin-top: 0;
-}
+/* --- Hardware-Testbereich im Einstellungs-Dialog ------------------------ */
+/* Eigenentwicklung: Der Dialog trennt lesende Diagnose und schreibende
+   Aktionen in zwei Spalten. Innerhalb der Spalten stehen die Knöpfe
+   untereinander, damit die Reihenfolge auch auf schmalen Displays klar bleibt. */
 
 /* Rote Warnvariante des gemeinsamen Schalters: nur die Bewegungsfreigabe
    nutzt sie. Die Sicherheit bleibt damit optisch von normalen Optionen
@@ -3622,29 +3722,109 @@ code {
   background: #fff;
 }
 
-.test-grid {
+.test-modal .page-modal__body {
+  padding: 14px 16px;
+}
+
+.test-modal-content {
+  display: grid;
+  gap: 14px;
+}
+
+.test-modal-layout {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.test-column {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(24, 24, 27, 0.72);
+  padding: 14px;
+}
+
+.test-column--read {
+  border-color: rgba(134, 239, 172, 0.25);
+}
+
+.test-column--write {
+  border-color: rgba(255, 215, 73, 0.3);
+}
+
+.test-column__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
 }
 
-.test-grid--four {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.test-column__head h3 {
+  margin: 0;
+  font-size: 0.95rem;
 }
 
-.test-grid > .touch-button,
-.test-grid > .field {
+.test-column__head .page-modal__sub {
+  margin-top: 2px;
+}
+
+.test-column .notice:first-of-type {
+  margin-top: 12px;
+}
+
+.test-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.test-action-list > .touch-button,
+.test-action-list > .field {
+  width: 100%;
   min-width: 0;
 }
 
-.test-grid .touch-button {
-  padding-inline: 8px;
-  font-size: 0.75rem;
+.test-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
 }
 
-@media (min-width: 520px) {
-  .test-grid--four {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+/* Das Kreuz aus Pfeiltasten mit Stopp in der Mitte. Leere Spacer halten die
+   Tasten in einem 3x3-Raster, ohne zusätzliche Elemente im DOM zu brauchen. */
+.test-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 320px;
+  margin: 14px auto 0;
+}
+
+.test-pad__button {
+  min-height: 52px;
+  padding: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.test-modal input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.test-event-log {
+  margin-top: 0;
+}
+
+@media (max-width: 780px) {
+  .test-modal-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -3716,15 +3896,4 @@ code {
   padding: 12px;
   font-size: 0.78rem;
   color: #fca5a5;
-}
-
-.test-inline-field {
-  flex: 1 1 120px;
-  min-width: 110px;
-  margin: 0;
-}
-
-.test-panel input[type='range'] {
-  width: 100%;
-  accent-color: var(--accent);
 }

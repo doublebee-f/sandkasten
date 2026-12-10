@@ -5,6 +5,8 @@
 // aufklappbare Detailbereiche.
 // Angepasst: React statt Svelte; statt Backend-/Reinigungsmuster-Konfiguration
 // stehen hier die zwei Verbindungsarten und der direkte Firmware-Test.
+// Maschine sowie Tisch-/Firmware-Details sind jetzt hinter Knöpfen im
+// „Werkzeuge“-Panel versteckt; die alte Status-LED bei „Ziel & Zugang“ ist weg.
 
 import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
@@ -13,6 +15,8 @@ import type { ConnectionMode, ConnectionSettings } from '../connection'
 import { useMachineSettings } from '../hooks/useMachineSettings'
 import { MACHINE_RADIUS_RANGE, resetMachineSettings, setMachineSettings } from '../machineSettings'
 import type { EndpointTarget } from '../pattern/studio/types'
+import { SandStyleDialog } from './SandStyleDialog'
+import { TestDialog } from './TestDialog'
 
 interface SettingsTabProps {
   settings: ConnectionSettings
@@ -64,6 +68,10 @@ export function SettingsTab({
 }: SettingsTabProps) {
   const [probe, setProbe] = useState<string | null>(null)
   const [probing, setProbing] = useState(false)
+  const [testOpen, setTestOpen] = useState(false)
+  const [sandStyleOpen, setSandStyleOpen] = useState(false)
+  const [machineOpen, setMachineOpen] = useState(false)
+  const [firmwareOpen, setFirmwareOpen] = useState(false)
   const machine = useMachineSettings()
 
   async function testConnection() {
@@ -83,7 +91,6 @@ export function SettingsTab({
 
   const activeMode = MODES.find((mode) => mode.value === settings.mode)
   const state = status?.state ?? (error ? 'Offline' : 'Verbinde …')
-  const online = Boolean(status) && !error
 
   return (
     <section className="tab-panel" aria-labelledby="settings-title">
@@ -92,7 +99,6 @@ export function SettingsTab({
           <h2 id="settings-title" className="panel-title">
             Ziel & Zugang
           </h2>
-          <span className={`status-dot status-dot--${online ? 'idle' : 'offline'}`} title={online ? 'Online' : 'Offline'} role="status" aria-label={online ? 'Online' : 'Offline'} />
         </div>
 
         <div className="mode-list">
@@ -147,131 +153,27 @@ export function SettingsTab({
         )}
       </div>
 
-      {/* Zentrale Maschinenwerte: früher stand der Radius im Musterstudio.
-          Studio, Vorschauen und `.thr`-Export lesen alle diesen Store. */}
+      {/* Alles weitere hinter Knöpfen, damit die Seite nicht überladen wirkt. */}
       <div className="panel">
         <div className="panel-heading">
-          <h2 className="panel-title">Maschine</h2>
-          <span className="chip">{machine.maxRadius} mm Radius</span>
+          <h2 className="panel-title">Werkzeuge</h2>
         </div>
-
-        <div className="machine-fields">
-          <label className="field">
-            <span>Tischradius (mm)</span>
-            <input
-              type="number"
-              min={MACHINE_RADIUS_RANGE.min}
-              max={MACHINE_RADIUS_RANGE.max}
-              step={MACHINE_RADIUS_RANGE.step}
-              value={machine.maxRadius}
-              onChange={(event) => setMachineSettings({ maxRadius: Number(event.target.value) })}
-            />
-            <small>Gilt für das Musterstudio, alle Vorschauen und den `.thr`-Export.</small>
-          </label>
-
-          <label className="field">
-            <span className="field__row">
-              <span>rho-Maximum</span>
-              <strong>{machine.polarRhoMax.toFixed(2)}</strong>
-            </span>
-            <input
-              className="range"
-              type="range"
-              min={0.01}
-              max={1}
-              step={0.01}
-              value={machine.polarRhoMax}
-              onChange={(event) => setMachineSettings({ polarRhoMax: Number(event.target.value) })}
-            />
-          </label>
-
-          <label className="field">
-            <span>Startpunkt</span>
-            <select
-              value={machine.startPoint}
-              onChange={(event) => setMachineSettings({ startPoint: event.target.value as EndpointTarget })}
-            >
-              {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="field">
-            <span>Endpunkt</span>
-            <select
-              value={machine.endPoint}
-              onChange={(event) => setMachineSettings({ endPoint: event.target.value as EndpointTarget })}
-            >
-              {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
         <div className="button-row">
-          <button type="button" className="touch-button" onClick={resetMachineSettings}>
-            Maschinen-Werkseinstellung
+          <button type="button" className="touch-button" onClick={() => setMachineOpen(true)}>
+            Maschine öffnen
+          </button>
+          <button type="button" className="touch-button" onClick={() => setFirmwareOpen(true)}>
+            Tisch & Firmware öffnen
           </button>
         </div>
-      </div>
-
-      <div className="panel">
-        <div className="panel-heading">
-          <h2 className="panel-title">Tisch & Firmware</h2>
-          <span
-            className={`status-dot status-dot--${stateTone(state)}`}
-            title={state}
-            role="status"
-            aria-label={`Status: ${state}`}
-          />
+        <div className="button-row">
+          <button type="button" className="touch-button" onClick={() => setSandStyleOpen(true)}>
+            Sand-Optik öffnen
+          </button>
+          <button type="button" className="touch-button" onClick={() => setTestOpen(true)}>
+            Testbereich öffnen
+          </button>
         </div>
-
-        <dl className="facts">
-          <dt>Ziel</dt>
-          <dd>
-            <code>{baseUrl || 'gleiche Origin (Mock)'}</code>
-          </dd>
-          <dt>Status</dt>
-          <dd>
-            {error ? (
-              <span className="bad">{error}</span>
-            ) : status ? (
-              <span className="good">verbunden</span>
-            ) : (
-              <span>warte auf Antwort…</span>
-            )}
-          </dd>
-          {status && (
-            <>
-              <dt>Tisch</dt>
-              <dd>{status.hostname || '–'}</dd>
-              <dt>Firmware</dt>
-              <dd>
-                {status.fw} · {status.mcu}
-              </dd>
-              <dt>SD-Karte</dt>
-              <dd>{status.sd_ok ? 'erkannt' : 'fehlt'}</dd>
-              <dt>Freier Heap</dt>
-              <dd>
-                {Math.round(status.heap / 1024)} KB (größter Block {Math.round(status.heap_largest / 1024)} KB)
-              </dd>
-              <dt>MAC</dt>
-              <dd>
-                <code>{status.mac}</code>
-              </dd>
-              <dt>Letzte Antwort</dt>
-              <dd>{lastUpdated ? new Date(lastUpdated).toLocaleTimeString('de-DE') : '–'}</dd>
-            </>
-          )}
-        </dl>
-
-        {error && <p className="notice notice--error">{error}</p>}
       </div>
 
       <details className="panel thr-panel">
@@ -287,6 +189,150 @@ export function SettingsTab({
           </p>
         </div>
       </details>
+
+      {machineOpen && (
+        <div className="modal-backdrop" role="presentation" onClick={(event) => {
+          if (event.target === event.currentTarget) setMachineOpen(false)
+        }}>
+          <div className="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="machine-title">
+            <div className="modal__head">
+              <h2 id="machine-title" className="modal__title">Maschine</h2>
+              <button type="button" className="icon-button" aria-label="Maschine schließen" onClick={() => setMachineOpen(false)}>
+                ✕
+              </button>
+            </div>
+            <div className="modal__body">
+              <div className="machine-fields">
+                <label className="field">
+                  <span>Tischradius (mm)</span>
+                  <input
+                    type="number"
+                    min={MACHINE_RADIUS_RANGE.min}
+                    max={MACHINE_RADIUS_RANGE.max}
+                    step={MACHINE_RADIUS_RANGE.step}
+                    value={machine.maxRadius}
+                    onChange={(event) => setMachineSettings({ maxRadius: Number(event.target.value) })}
+                  />
+                  <small>Gilt für das Musterstudio, alle Vorschauen und den `.thr`-Export.</small>
+                </label>
+
+                <label className="field">
+                  <span className="field__row">
+                    <span>rho-Maximum</span>
+                    <strong>{machine.polarRhoMax.toFixed(2)}</strong>
+                  </span>
+                  <input
+                    className="range"
+                    type="range"
+                    min={0.01}
+                    max={1}
+                    step={0.01}
+                    value={machine.polarRhoMax}
+                    onChange={(event) => setMachineSettings({ polarRhoMax: Number(event.target.value) })}
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Startpunkt</span>
+                  <select
+                    value={machine.startPoint}
+                    onChange={(event) => setMachineSettings({ startPoint: event.target.value as EndpointTarget })}
+                  >
+                    {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="field">
+                  <span>Endpunkt</span>
+                  <select
+                    value={machine.endPoint}
+                    onChange={(event) => setMachineSettings({ endPoint: event.target.value as EndpointTarget })}
+                  >
+                    {Object.entries(ENDPOINT_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="button-row">
+                <button type="button" className="touch-button" onClick={resetMachineSettings}>
+                  Maschinen-Werkseinstellung
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {firmwareOpen && (
+        <div className="modal-backdrop" role="presentation" onClick={(event) => {
+          if (event.target === event.currentTarget) setFirmwareOpen(false)
+        }}>
+          <div className="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="firmware-title">
+            <div className="modal__head">
+              <h2 id="firmware-title" className="modal__title">
+                Tisch & Firmware{' '}
+                <span className={`status-dot status-dot--${stateTone(state)}`} title={state} role="status" aria-label={`Status: ${state}`} />
+              </h2>
+              <button type="button" className="icon-button" aria-label="Tisch & Firmware schließen" onClick={() => setFirmwareOpen(false)}>
+                ✕
+              </button>
+            </div>
+            <div className="modal__body">
+              <dl className="facts">
+                <dt>Ziel</dt>
+                <dd><code>{baseUrl || 'gleiche Origin (Mock)'}</code></dd>
+                <dt>Status</dt>
+                <dd>
+                  {error ? (
+                    <span className="bad">{error}</span>
+                  ) : status ? (
+                    <span className="good">verbunden</span>
+                  ) : (
+                    <span>warte auf Antwort…</span>
+                  )}
+                </dd>
+                {status && (
+                  <>
+                    <dt>Tisch</dt>
+                    <dd>{status.hostname || '–'}</dd>
+                    <dt>Firmware</dt>
+                    <dd>{status.fw} · {status.mcu}</dd>
+                    <dt>SD-Karte</dt>
+                    <dd>{status.sd_ok ? 'erkannt' : 'fehlt'}</dd>
+                    <dt>Freier Heap</dt>
+                    <dd>
+                      {Math.round(status.heap / 1024)} KB (größter Block {Math.round(status.heap_largest / 1024)} KB)
+                    </dd>
+                    <dt>MAC</dt>
+                    <dd><code>{status.mac}</code></dd>
+                    <dt>Letzte Antwort</dt>
+                    <dd>{lastUpdated ? new Date(lastUpdated).toLocaleTimeString('de-DE') : '–'}</dd>
+                  </>
+                )}
+              </dl>
+              {error && <p className="notice notice--error">{error}</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {sandStyleOpen && <SandStyleDialog onClose={() => setSandStyleOpen(false)} />}
+
+      {testOpen && (
+        <TestDialog
+          client={client}
+          status={status}
+          error={error}
+          baseUrl={baseUrl}
+          mode={settings.mode}
+          refresh={refresh}
+          onClose={() => setTestOpen(false)}
+        />
+      )}
     </section>
   )
 }

@@ -8,7 +8,7 @@
 - [x] **Konfigurationsdatei:** Wo liegt unsere `config.yaml` (littlefs auf dem Board)? **Liegt im Projekt:** `hardware/fluidnc/config.yaml` → **Unsere Festlegung:** ☑ `hardware/fluidnc/config.yaml` · Upload nach littlefs per `uploadfs` oder WebUI
 - [x] **`kinematics: ThetaRho:`-Block:** Werte aus Abschnitt 1.2 eintragen *(DW-FW-005, DW-FW-012)* → **Unsere Festlegung:** ☑ Block vorhanden (Werte = Platzhalter, `TODO MECHANIK`)
 - [x] **`leds:`-Block:** Datenpin, `num_leds: 60`, `color_order: GRB`, `frame_ms: 33` *(DW-FW-008)* → **Unsere Festlegung:** ☑ eingetragen (Pin siehe `config.yaml`)
-- [x] **`analog_controls:`-Block:** Helligkeits-/Feed-Eingänge, mV-Grenzen, `poll_ms`, `samples`, `deadband_percent` *(DW-FW-022)* → **Unsere Festlegung:** ☑ implementiert · in `hardware/fluidnc/config.yaml` aktiv (gpio.32/33), mV-Startwerte 0/3100, kalibrierungspflichtig
+- [x] **`analog_controls:`-Block:** Helligkeits-/Feed-Eingänge, mV-Grenzen, `poll_ms`, `samples`, `deadband_percent` *(DW-FW-022)* → **Unsere Festlegung:** ☑ implementiert · in `hardware/fluidnc/config.yaml` aktiv (Poti 1 = gpio.33, Poti 2 = gpio.34), mV-Startwerte 0/3100, kalibrierungspflichtig
 - [x] **`playlist:`-Block:** `folder`, `clear_from_in`, `clear_from_out`, `clear_sideway` *(DW-FW-007)* → **Unsere Festlegung:** ☑ eingetragen
 - [x] **`time:`-Block:** NTP-Server und Zeitzone für Quiet Hours (`$Sands/*`) *(DW-FW-016)* → **Unsere Festlegung:** ☑ `pool.ntp.org`, `CET-1CEST,...` · bei anderer Zone anpassen
 - [x] **`spi:` / `sdcard:`-Block:** SPI-Pins, `frequency_hz: 8000000`, `card_detect_pin: NO_PIN` *(DW-FW-012)* → **Unsere Festlegung:** ☑ eingetragen (Pins siehe `config.yaml`)
@@ -28,7 +28,7 @@
 - [x] **Steuerweg bestätigt:** WLAN/HTTP/JSON, Port 80; USB nur zum Flashen (115200 Baud) *(DW-FW-010)* → **Unsere Festlegung:** ☑ bestätigt
 - [x] **Basis-URL:** Feste IP oder mDNS-Hostname? (DHCP kann die IP ändern) → **Unsere Festlegung:** ☑ mDNS `sandtisch.local` als Standard, IP als Fallback
 - [x] **Status-Route:** `GET /sand_status` — Felder u. a. `state`, `theta`, `rho`, `progress`, `playlist`, `led`, `heap`, `sd_ok`, `fw`, `mcu` *(DW-FW-009)* → **Unsere Festlegung:** ☑ verwendet
-- [x] **Listen-Routen:** `/sand_patterns`, `/sand_playlists`, `/sand_settings` im Client angebunden; `/sand_time`, `/sand_bootlog`, `/sand_log`, `/sand_coredump` über den Testbereich im Tab „Test" nutzen *(DW-FW-010)* → **Unsere Festlegung:** ☑ verwendet
+- [x] **Listen-Routen:** `/sand_patterns`, `/sand_playlists`, `/sand_settings` im Client angebunden; `/sand_time`, `/sand_bootlog`, `/sand_log`, `/sand_coredump` über das Testmodal in den Einstellungen „Test" nutzen *(DW-FW-010)* → **Unsere Festlegung:** ☑ verwendet
 - [x] **Aktions-Routen:** `/sand_home`, `/sand_stop`, `/sand_pause`, `/sand_resume`, `/sand_goto`, `/sand_feed`, `/sand_led`, `/command?plain=…` *(DW-FW-010)* → **Unsere Festlegung:** ☑ verwendet
 - [x] **Datei-Routen:** `POST /upload`, `GET /sd/patterns/…`, `GET /upload?…action=delete…` *(DW-FW-003)* → **Unsere Festlegung:** ☑ verwendet
 - [ ] **Polling-Intervall:** Empfehlung **~1 Hz**; jeder Poll ist eine eigene TCP-Verbindung (`Connection: close`) *(DW-FW-003)* → **Unsere Festlegung:** offen (Team-Meeting, Empfehlung ~1000 ms)
@@ -93,14 +93,14 @@ Playlist-Editor mit Shuffle/Repeat/Pause/Clear pro Datei, LED-Editor, ein
 Spotify-artiger Player und eine kurze Sand-Startanimation bei jedem App-Aufruf.
 **Offen:** OTA; der Test am echten Tisch steht aus.
 
-Die Oberfläche übernimmt das eigene mobile Tab-Design „Polar Sandbox" (vier
-Tabs: Steuerung, Muster, Einstellungen, Test; runde Sandbett-Vorschau,
-Player-Leiste, dunkle Palette) und nutzt bewusst
+Die Oberfläche übernimmt das eigene mobile Tab-Design „Polar Sandbox" (drei
+Tabs: Muster, Steuerung, Einstellungen; runde Sandbett-Vorschau,
+kompakte Player-Leiste, dunkle Palette) und nutzt bewusst
 **eine Akzentfarbe** (Sandgelb `#FFD749`); die Sandfläche ist warm sandfarben
 (Palette aus `sand.html`), die Bühne bleibt dunkel, Rot/Grün sind nur semantisch. Wie auf dem echten Tisch zieht eine Stahlkugel eine Furche
 mit aufgeworfenem Wall in den Sand — dieselbe Relief-Optik nutzen Steuerung,
 Player, Musterliste und Studio. Alle Bool-Optionen sind einheitlich
-iOS-artige Switches; die Bewegungsfreigabe im Test-Tab ist bewusst rot.
+iOS-artige Switches; die Bewegungsfreigabe im Testmodal ist bewusst rot.
 Details und Quellenbelege stehen in
 `quellen.md`, **Abschnitt C6b** (`DS-001`–`DS-010`), **C6**
 (`SF-001`–`SF-017`) und **C6c** (`ST-001`–`ST-025`).
@@ -122,7 +122,10 @@ npm run dev            # http://localhost:5173
 
 Für den Tisch: `npm run build`, danach `src/web/dist` auf die SD unter `web/`
 kopieren. In `index.html` müssen die Asset-Pfade relativ sein (`./assets/…`);
-das Board liefert den Build unter `/app/` aus.
+das Board liefert den Build unter `/app/` aus. Ohne IP-Zugriff auf das Board
+geht das auch über USB: `$Xmodem/Receive=/sd/web/index.html` und die zwei
+Dateien unter `/sd/web/assets/` (fehlende Ordner legt die Firmware beim Empfang
+an, siehe `ST-027`).
 
 Ohne Board läuft die App im **Mock-Modus**: Der Dev-Server beantwortet
 `/sand_status`, `/sand_patterns`, `/sand_playlists`, `/sand_settings`,
@@ -156,27 +159,16 @@ Dev-Server `localhost:5173` spricht nur mit dem integrierten Mock.
 
 ## Bedienung
 
-Die App hat vier Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
+Die App hat drei Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen;
+Testmodal und Sand-Optik erreicht man über Buttons in den Einstellungen:
 
-1. **Steuerung** (Start-Tab): die Anzeige (Sandbett mit θ/ρ) trägt oben
-   rechts drei Icon-Knöpfe: **„i"** öffnet das **Statusblatt** (Datei,
-   Fortschritt, Laufzeit, Feed, LED, SD-Karte), die **LED-Lampe** den
-   LED-Editor und der **Regler-Knopf** blenden die **Sand-Optik** ein/aus.
-   Das Regler-Panel steht direkt neben dem Sandbett (standardmäßig offen),
-   sodass Anzeige und Parameter gleichzeitig sichtbar sind. Die **Sand-Optik**
-   bietet vier Presets (Warm, Neutral, Kontrastreich, Feinsand), Auswahlen für
-   Sandfarbe, Wall-Profil, Kugel-Darstellung und Skalierungsqualität sowie
-   gruppierte Regler: „Furche & Wall" (Rillentiefe/-stärke, Furchenrand,
-   Wallhöhe/-breite/-stärke), „Farbe & Relief" (Kontrast, Sättigung, Gamma,
-   Korn, Lichtrichtung, Randabdunklung), „Kugel & Bewegung" (Kugelgröße,
-   Schatten, Live-Linienbreite, Nachlauf, optionale Rückfederung alter Furchen)
-   und „Statische Vorschau" (Linienbreite, Überabtastung, Feldmaximum).
-   Zusätzlich gibt es die Switches **„Position anzeigen"** zum Kalibrieren
-   und **„Hohe Auflösung"** für die Überabtastung des Live-Betts – letzteres
-   mit deutlich mehr Rechenzeit je Frame (Standard aus, auf schwachen Geräten
-   kann die Animation ruckeln). Alles wirkt nur auf die Anzeige, nicht auf die
-   Firmware. Die Werte bleiben im Browser gespeichert und können auf die
-   Werkseinstellung zurückgesetzt werden. Das Sandbett zeichnet Kugel **und**
+1. **Steuerung** (Start-Tab): die Anzeige trägt oben links den
+   Bereitschaftspunkt; die Werte **θ/ρ** stehen als eigene Reihe unter dem
+   Sandbett und überdecken die Vorschau nicht. Oben rechts bleiben zwei
+   Icon-Knöpfe: **„i"** öffnet das **Statusblatt** (Datei, Fortschritt,
+   Laufzeit, Feed, LED, SD-Karte), die **LED-Lampe** den LED-Editor. Die
+   Sand-Optik wird über die Einstellungen geöffnet.
+   Das Sandbett zeichnet Kugel **und**
    Furche aus derselben Position auf dem geladenen Pfad. Der gemeldete
    Fortschritt (von der Firmware in **Datei-Bytes** gerechnet) wird dafür über
    die beim Laden gespeicherten Byte-Offsets in einen geglätteten Punktindex
@@ -203,9 +195,15 @@ Die App hat vier Tabs (untere Leiste), alle bleiben beim Wechsel eingehangen:
    ruckelnd.
 
 Der **LED-Editor** startet kompakt mit der aktuellen Auswahl und einer
-animierten Ringvorschau. **Effekte**, **Paletten** und **Regler** stehen als
-drei Tabs direkt im Modal; die Listeneinträge animieren ihre Vorschau. Das
-**„i"** oben rechts öffnet die Feineinstellungen mit den Hooks **„Während des
+animierten Ringvorschau, die jetzt die eingestellte Helligkeit zeigt. Die
+Grundfläche des Rings glueht nur noch schwach, dafuer leuchten die einzelnen
+LEDs staerker in den umliegenden Bereich. **Effekte**, **Paletten** und
+**Regler** stehen als Tabs direkt im Modal; der Paletten-Tab erscheint nur bei
+Effekten, die wirklich eine Palette auswerten. Einfarbige Effekte oeffnen
+stattdessen sofort die Regler mit einem **Farb-Button** und einem eigenen
+Farb-Modal (mit Vorgabefarben). Die Listeneintraege animieren ihre Vorschau
+weiterhin mit voller Helligkeit, damit die Effekte erkennbar bleiben. Das
+**„i"** oben rechts oeffnet die Feineinstellungen mit den Hooks **„Während des
 Spiels"** / **„Im Leerlauf"** und den Kugel-Parametern. Alle Werte gehen live
 über `/sand_led`, also ohne Flash-Schreiben und auch mitten im Muster.
 LED-Modal, Musterbibliothek und Playlist-Dialoge nutzen dieselbe feste
@@ -217,20 +215,20 @@ Playlists bleiben bewusst breiter als der LED-Editor.
    demselben Symbol und ohne Zusatzinfos. Beide Kacheln öffnen
    einen großen Seitendialog mit fester Kopfzeile und eigener Scrollfläche statt
    eines kleinen Blatts am unteren Rand. Die **Muster**-Kachel zeigt die
-   Bibliothek der gespeicherten `.thr`-Dateien (Raster mit Mini-Vorschau,
+   Bibliothek der gespeicherten `.thr`-Dateien (einspaltig mit groesserer Mini-Vorschau; Klick auf die Vorschau oeffnet die Grossansicht;
    Löschen; **+** öffnet das Musterstudio). Das
-   **Musterstudio** (mit Live-Vorschau des aktuellen Standes) läuft als
+   **Musterstudio** (Drei-Schritt-Wizard: Dateiname, Muster, Entscheidungen) läuft als
    gleich breiter Seitendialog über die ganze Höhe: Formen kombinieren,
    verbinden, am Tischrand
-   beschneiden und als `.thr` exportieren. Layerliste und Form-Editor stehen
-    **dauerhaft nebeneinander** (kein Wizard mehr): Ein Klick auf einen Layer
-    zeigt sofort dessen Form und Parameter, der Export bleibt unten erreichbar.
-    Der Tischradius kommt nicht mehr aus dem Studio, sondern aus der globalen
+   beschneiden. Das lokale Speichern der `.thr` entfaellt; hochgeladen wird im dritten Schritt. Layerliste und Form-Editor stehen
+    **nebeneinander im zweiten Schritt**: Ein Klick auf einen Layer
+    zeigt sofort dessen Form und Parameter. Der Upload erfolgt im dritten Schritt.
+    Der Tischradius kommt aus der globalen
     Maschineneinstellung. Beim Hochladen entsteht zusätzlich
    ein 512×512-Vorschaubild auf der SD-Karte (`ST-014`). Jeder Layer hat eine
    Form (Polygon, Stern, Kreis, Herz, Reuleaux, Rose, Kleeblatt, Netz,
    Wischer, Kreispacker, Flächenfüller, Flusskacheln, fraktale Linien,
-   Labyrinth, Punkt, Linienzug mit eigener Punkteliste sowie die generativen
+   Labyrinth, Punkt, Linienzug mit eigener Punkteliste, **Freihand zeichnen** und **Text schreiben** sowie die generativen
    Sandify-Formen **Voronoi**, **Rauschwellen**, **Vibration (Chladni)**,
    **Fraktales Spirograph**, **Tessellation Twist** und **V1 Engineering**)
    und eigene Parameter. Layer lassen sich ein-/ausblenden, kopieren,
@@ -238,7 +236,17 @@ Playlists bleiben bewusst breiter als der LED-Editor.
    vorherigen Ebene läuft direkt oder am Tischrand. Position, Größe und
    Drehung eines Layers werden **direkt in der Vorschau** eingestellt
    (ziehen, Eckgriffe, Drehgriff) – eigene Zahlenfelder gibt es dafür nicht
-   mehr. Start-/Endpunkt, `rho`-Maximum und Clear-Modus liegen im
+   mehr. Bei der Form **Freihand zeichnen** schaltet der Button im Formular den
+    Zeichenmodus ein; danach folgt die Vorschau Maus oder Finger direkt. Punkte
+    unter 1,5 mm Abstand werden verworfen, ein neuer Zug ersetzt die alte Linie.
+    Die Punkte liegen in Tischkoordinaten, werden als normale Form gespeichert
+    und können einzeln nachbearbeitet werden.
+    Bei der Form **Text schreiben** genügt ein Textfeld (z. B. „Test“); Schrifthöhe
+    und Zeichenabstand kommen in Millimetern dazu. Die Buchstaben bestehen aus
+    einer eigenen Single-Stroke-Vektorschrift ohne zusätzliche Abhängigkeit
+    und ohne Font-Dateien. Alle Wechsel zwischen Linienzügen laufen über bereits
+    gezeichnete Spuren, damit keine Verbindungsstriche im Sand entstehen.
+    Start-/Endpunkt, `rho`-Maximum und Clear-Modus liegen im
    Einstellungsblatt (Zahnrad oben rechts); der Tischradius wird aus der
    zentralen Maschineneinstellung übernommen.
    Eine Form, die über den Rand hinausgeht, wird **nicht kleiner skaliert**,
@@ -260,34 +268,56 @@ Playlists bleiben bewusst breiter als der LED-Editor.
    in der Liste stehen: Jeder Eintrag bekommt im Dialog eine eigene ID und
    entfernt wird nur genau dieser Eintrag. Die Datei enthält weiterhin eine
    Pfadzeile pro Eintrag – Dateiformat und Firmware bleiben unverändert.
-3. **Einstellungen**: Verbindungsart (Mock/Direkte URL), Verbindungstest und
-   Diagnose (Heap, SD, MAC, Firmware). Im Panel **Maschine** stehen
-   Tischradius, `rho`-Maximum, Start-/Endpunkt und ein Zurücksetzen. Dieselbe
-   Einstellung nutzen Studio, Kachel-Vorschau und Export; ältere Werte aus dem
-   Studio-State werden beim ersten Laden übernommen (`sandtisch.maschine.v1`).
-4. **Test**: der frühere Hardware-Testbereich hat jetzt einen eigenen Tab.
-   Eine geführte Übersicht (Freigabe → Verbindung → Bewegung → LEDs/Potis →
-   SD → Protokoll) führt durch sechs aufklappbare Abschnitte: Latenzmessung
-   (10 Anfragen), Prüfung aller API-Routen, Boot-Log, Lauf-Log und
-   Crash-Report, Homing-Parameter, Achsen-Jog, Goto, Feed, LED-Tests,
-   Poti-Beobachtung, SD/Clear-Dateien, ein kleines `.thr`-Testmuster
-   (`/patterns/selbsttest.thr`), App-Selbsttest und ein exportierbares
-   Testprotokoll. **Alle bewegenden Aktionen sind erst nach expliziter
-   Freigabe und nur im Zustand `Idle` aktiv**; die Referenzfahrt verlangt
-   zusätzlich eine zweite Bestätigung. Die Freigabe ist ein roter Switch,
-   damit sie nicht mit einer normalen Option verwechselt wird. Konzept und
-   Ablauf stehen in `docs/testablauf.md`.
+3. **Einstellungen**: Verbindungsart (Mock/Direkte URL) und Verbindungstest;
+   die alte Status-LED bei „Ziel & Zugang" gibt es nicht mehr. Das Panel
+   **Werkzeuge** bündelt die Knöpfe **„Maschine öffnen"** (Tischradius,
+   `rho`-Maximum, Start-/Endpunkt, Zurücksetzen), **„Tisch & Firmware
+   öffnen"** (Heap, SD, MAC, Firmware), **„Sand-Optik öffnen"** und
+   **„Testbereich öffnen"**. Die Maschinenwerte nutzen weiterhin Studio,
+   Kachel-Vorschau und Export; ältere Werte aus dem Studio-State werden beim
+   ersten Laden übernommen (`sandtisch.maschine.v1`).
+4. **Testmodal** (aus den Einstellungen): Die Befehle stehen in zwei klar
+   getrennten Spalten mit untereinander angeordneten Buttons. Links die
+   **lesenden Befehle** – Status neu laden, Latenztest (10 Anfragen),
+   API-Routen, laufendes Log, Boot-Log, Crash-Report, SD-Inhalt,
+   Poti-Beobachtung (5 s), App-Selbsttest, Protokoll kopieren/exportieren.
+   Rechts die **schreibenden Befehle** – LED einschalten/weiß/regenbogen/aus
+   und Helligkeit, Homing-Werte lesen/einstellen, Referenzfahrt vorbereiten,
+   Richtungssteuerung (↑ = ρ zum Rand, ↓ = ρ zur Mitte, ←/→ = θ−/θ+, Stopp in
+   der Mitte), Goto, Feed, Unlock, Testmuster hochladen/starten/löschen.
+   **Alle bewegenden Aktionen sind erst nach expliziter Freigabe und nur im
+   Zustand `Idle` aktiv**; die Referenzfahrt verlangt zusätzlich eine zweite
+   Bestätigung. Die Freigabe ist ein roter Switch, damit sie nicht mit einer
+   normalen Option verwechselt wird. Konzept und Ablauf stehen in
+   `docs/testablauf.md`.
+ 5. **Sand-Optik** (aus den Einstellungen): Der frühere Regler-Block neben dem
+    Sandbett ist jetzt ein eigenes Modal. Links bleibt ein festes
+    Beispielmuster stehen, rechts liegen die Presets (Warm, Neutral,
+    Kontrastreich, Feinsand), Auswahlen für Sandfarbe, Wall-Profil,
+    Kugel-Darstellung und Skalierungsqualität sowie die Gruppen „Furche & Wall",
+    „Farbe & Relief", „Kugel & Bewegung" und „Statische Vorschau". Die Switches
+    **„Position anzeigen"** (Kalibrierung) und **„Hohe Auflösung"**
+    (Überabtastung des Live-Betts, mehr Rechenzeit) bleiben erhalten. Jede
+    Änderung wirkt sofort auf das Beispiel und auf alle echten Vorschauen; die
+    Werte liegen nur im Browser und lassen sich auf die Werkseinstellung
+    zurücksetzen. Die Firmware zeichnet unverändert weiter.
 
-Über der Navigation bleibt die **Player-Leiste** immer sichtbar (Spotify-Stil):
-Muster-Thumbnail, Titel/Playlist/Status, Fortschritt sowie Shuffle,
-Weiter/Pause und Wiederholung. **Shuffle** holt den Katalog von
-`/sand_patterns`, wählt ein zufälliges `.thr` und startet es einmal. Der
-**Wiederhol-Knopf** schaltet durch `aus → aktuelles Muster → ganze Liste → aus`;
-dafür schreibt die App eine kleine temporäre Playlist mit `# mode=loop` (bzw.
-`mode=single` beim Ausschalten) unter `/playlists/_player_*.txt` und startet sie
-über `$Playlist/Run`. Das Dateiformat und die Firmware bleiben unverändert;
-"ganze Liste" ist die aktive Playlist oder - ohne Playlist - der gesamte
-Musterkatalog. Die erzeugten Dateien erscheinen nicht in den Bibliotheken.
+Über der Navigation bleibt die **Player-Leiste** immer sichtbar, ist aber
+bewusst auf Muster-Thumbnail (öffnet den großen Player) und Start/Pause
+reduziert — ohne Hinweistexte, Shuffle, Skip oder Wiederholung. Diese Knöpfe
+stehen im ausgeklappten Player; **Shuffle** und **Wiederholung** sind dort zwei
+getrennte Toggle-Knöpfe und können gleichzeitig aktiv sein. Shuffle holt den
+Katalog von `/sand_patterns`, wählt ein zufälliges `.thr` und merkt es sich.
+Der **Wiederhol-Knopf** schaltet durch `aus → aktuelles Muster → ganze Liste →
+aus`; dafür schreibt die App eine kleine temporäre Playlist mit `# mode=loop`
+(bzw. `mode=single` beim Ausschalten) unter `/playlists/_player_*.txt` und
+startet sie über `$Playlist/Run`. Kombinationen: Bei **Shuffle + aktuellem
+Muster** läuft genau der Zufallstreffer endlos; bei **Shuffle + ganzer Liste**
+wird `# shuffle=on` in die Endlos-Playlist geschrieben, die Firmware mischt
+also selbst. Bei Shuffle ohne Wiederholung startet das gewählte Muster einmal.
+Das Dateiformat und die Firmware bleiben unverändert; "ganze Liste" ist die
+aktive Playlist oder - ohne Playlist - der gesamte Musterkatalog. Die erzeugten
+Dateien erscheinen nicht in den Bibliotheken.
 Ein Klick auf das Cover öffnet den **großen Player** mit demselben
 Vorschaubild als großem Cover (SD-PNG oder statisches Relief, keine Live-Kugel),
 Fortschritt mit Zeiten, Stop/Pause/Weiter und einer Queue-Ansicht mit
@@ -331,7 +361,9 @@ die Muster identisch berechnet werden:
 | `src/pattern/shapes/wiperSpiral.ts` | Spiral-Algorithmus — **portiert aus Sandify** |
 | `src/pattern/studio/generators.ts` | Formgeneratoren — **portiert aus Sandtable Studio** (`ST-001`) |
 | `src/pattern/studio/maze.ts` | Labyrinth-Algorithmen — **portiert aus Sandtable Studio** (`ST-002`) |
-| `src/pattern/studio/registry.ts` | Formverzeichnis mit Parametern — **portiert aus Sandtable Studio** (`ST-003`) |
+| `src/pattern/studio/registry.ts` | Formverzeichnis mit Parametern — **portiert aus Sandtable Studio**; ergänzt um die eigene Freihand- und Text-Form (`ST-003`, `ST-036`, `ST-037`) |
+| `src/pattern/studio/freehand.ts` | Glätten der gezeichneten Punktspur (Mindestabstand 1,5 mm), rein und testbar (`ST-036`) |
+| `src/pattern/studio/shapes/vectorFont.ts` | Eigene Single-Stroke-Schrift: Glyphen, Retrace-Wege und Text-zu-Punkte (`ST-037`) |
 | `src/pattern/studio/pipeline.ts` | Transformation, Clipping, Verbindungen, `.thr`-Export (`ST-004`) |
 | `src/pattern/studio/transform.ts` | Gestenrechnung: Verschieben, Skalieren, Drehen mit Rastung, Mausrad (`ST-009`) |
 | `src/pattern/studio/state.ts` | Studiozustand, Defaults, `localStorage` (`ST-005`) |
@@ -349,19 +381,20 @@ die Muster identisch berechnet werden:
 | `src/hooks/useMachineSettings.ts` | React-Abo auf die zentrale Maschineneinstellung (`ST-022`) |
 | `src/hooks/useStatus.ts` | Polling inkl. Backoff bei 503/lowem Heap |
 | `src/hooks/useTableAction.ts` | Gemeinsame Busy-/Meldungslogik für Tisch-Aktionen |
-| `src/ui/BottomNavigation.tsx` | Untere Tab-Leiste (Design-Port) |
+| `src/ui/BottomNavigation.tsx` | Untere Tab-Leiste mit genau drei Tabs: Muster, Steuerung, Einstellungen (Design-Port, `ST-038`) |
 | `src/ui/SandBed.tsx` | Rundes Sandbett als Canvas: Kugelfurche, Relief, Kugel am Ende der gepflügten Spur, byte-basierter Fortschritt, weiche θ/ρ-Korrektur, Ersatzspur aus `/sand_status`, Positions-Debug (`SF-015`, `SF-016`, `ST-017`) |
 | `src/ui/SandPreview.tsx` | Gemeinsame statische Sandbett-Vorschau (Canvas-Relief) für Liste, Player, Kachel und Studio (`SF-016`, `SF-017`) |
 | `src/ui/previewImage.ts` | Erzeugt das 512×512-Vorschaubild (PNG) für die SD-Karte (`ST-014`, `SF-017`) |
 | `src/ui/sandRender.ts` | Höhenfeld, richtungsabhängiger Kugel/Wall, Relief-Schattierung, Stahlkugel und Positions-Debug — **portiert aus `original-source/sand.html`**, Debug und Supersampling eigene Entwicklung (`SF-016`, `SF-017`, `ST-017`) |
-| `src/ui/PlayerBar.tsx` | Immer sichtbare Player-Leiste mit Fortschritt (Gesamtzeit aus rohen Statuswerten), Shuffle, Weiter/Pause, Wiederholung, Queue (`ST-026`) |
-| `src/ui/PlayerModal.tsx` | Großer Spotify-Player: Live-Cover, Fortschritt, Shuffle/Wiederholung in der Transportleiste, Queue (`ST-026`) |
+| `src/ui/PlayerBar.tsx` | Immer sichtbare, kompakte Player-Leiste: nur Cover als Öffner und Start/Pause (`ST-026`, `ST-038`) |
+| `src/ui/PlayerModal.tsx` | Großer Spotify-Player: Live-Cover, Fortschritt, Shuffle/Wiederholung in der Transportleiste, Queue (`ST-026`, `ST-038`) |
 | `src/ui/playerModes.ts`, `src/ui/usePlayerModes.ts`, `src/ui/PlayerModeIcons.tsx` | Shuffle-Auswahl, 3-Stufen-Wiederholung via temporärer Playlist und zugehörige Symbole (`ST-026`) |
 | `src/ui/PatternTab.tsx` | Muster-Tab als Übersicht: Kacheln für Bibliothek und Playlists (`ST-010`) |
-| `src/ui/PatternLibrarySheet.tsx` | Bibliothek gespeicherter Muster: Vorschau, Löschen, Studio öffnen |
-| `src/ui/PatternStudio.tsx` | Musterstudio: Layer, Formparameter, Transformation, Export/Upload, globale Maschine und Switches (`ST-007`, `ST-022`, `ST-024`) |
-| `src/ui/StudioPreview.tsx` | Studio-Vorschau mit Layern, Verbindungen, Live-Kugel und Touch-Transformationsrahmen (`ST-006`, `ST-009`) |
-| `src/ui/PlaylistPanel.tsx` | Playlists verwalten: Cover, Bearbeiten, Löschen (`ST-010`) |
+| `src/ui/PatternLibrarySheet.tsx` | Bibliothek gespeicherter Muster: Vorschau, Löschen über Bestätigungsdialog, Studio öffnen (`ST-038`) |
+| `src/ui/PatternStudio.tsx` | Musterstudio: 3-Schritt-Wizard (Dateiname/Muster/Entscheidungen), Layer, Formparameter, Transformation, Upload/Start, globale Maschine und Switches (`ST-007`, `ST-022`, `ST-024`) |
+| `src/ui/StudioPreview.tsx` | Studio-Vorschau mit Layern, Verbindungen, mitdrehendem Touch-Transformationsrahmen und Freihand-Zeichenmodus (`ST-006`, `ST-009`, `ST-036`) |
+| `src/ui/PlaylistPanel.tsx` | Playlists verwalten: Cover, Bearbeiten, Löschen über Bestätigungsdialog (`ST-010`, `ST-038`) |
+| `src/ui/ConfirmDialog.tsx` | Eigenes Modals für Löschaktionen statt `window.confirm` (`ST-038`) |
 | `src/ui/PlaylistDialog.tsx` | 3-Schritt-Dialog: Name, Muster/Reihenfolge, Einstellungen (`ST-010`) |
 | `src/ui/StartSheet.tsx` | Blatt „Was abspielen?“: Playlists und Muster starten (`ST-013`) |
 | `src/ui/StartIntro.tsx` | Kurze Sand-Intro beim App-Start: Kugel zeichnet Spirale, danach Fade in die Steuerung (Eigenentwicklung) |
@@ -371,16 +404,17 @@ die Muster identisch berechnet werden:
 | `src/ui/useInView.ts` | Sichtbarkeit melden (lazy laden) (`ST-011`) |
 | `src/pattern/thrPreview.ts` | `.thr` mit Byte-Offsets parsen, gemeinsame Polar-Interpolation, Fortschritt → Punktindex, Positionssuche, Polar-zu-SVG und kartesische Punkte für die Vorschau (`SF-014`, `ST-017`) |
 | `src/pattern/thumbnails.ts` | Cache der Punktlisten und SD-Vorschaubilder + Ladestrategie für alle Vorschauen (`ST-011`, `ST-014`) |
-| `src/ui/ControlTab.tsx` | Live-Status, Geschwindigkeit, LED-Kachel, Notfall-Knöpfe, Inline-Panel der Sand-Optik mit Presets, Gruppen und Switches (`ST-018`, `ST-021`, `ST-025`) |
+| `src/ui/ControlTab.tsx` | Live-Status oben links, θ/ρ unter dem Sandbett, Geschwindigkeit, LED-Kachel, Notfall-Knöpfe; Sand-Optik im eigenen Dialog (`ST-018`, `ST-021`, `ST-025`, `ST-034`, `ST-038`) |
 | `src/ui/sandStyle.ts` | Flacher, im Browser gespeicherter Sand-Stil: Paletten, Presets, Furchen-/Kugel-/Lichtwerte und Preview-Feintuning (`ST-017`, `ST-018`, `ST-021`, `ST-025`) |
 | `src/ui/Toggle.tsx` | Einheitlicher iOS-artiger Switch inkl. roter Warnvariante für die Bewegungsfreigabe (`ST-024`) |
-| `src/ui/LedEditor.tsx` | LED-Editor: kompakte Auswahl, Browse-Modal mit animierter Vorschau, Hooks und Kugel-Details (`DS-010`, `ST-015`) |
+| `src/ui/LedEditor.tsx` | LED-Editor: kompakte Auswahl, Browse-Modal mit animierter Vorschau, Hooks, Kugel-Details und eigenes Farb-Modal (`DS-010`, `ST-015`, `ST-032`) |
 | `src/ui/LedRing.tsx` | Ring aus LEDs (animiert oder Standbild) (`ST-012`) |
 | `src/ui/ledOptions.ts` | Effekt-, Paletten- und Hook-Optionen mit Beschreibung und Regler-Bedeutung (`DS-010`, `ST-015`) |
 | `src/ui/ledPreview.ts` | Effekt-Rechnung im Browser für die Vorschau (`ST-012`) |
-| `src/ui/SettingsTab.tsx` | Verbindungsarten (Mock/direkte URL), Diagnose und Panel **Maschine** (`ST-022`) |
-| `src/ui/TestTab.tsx` | Eigener Tab für das geführte Prototyptesting (`ST-024`) |
-| `src/ui/TestPanel.tsx` | Hardware-/App-Testbereich mit sechs Abschnitten, Sicherheitsfreigabe, Protokollen und Export (`ST-016`, `ST-024`) |
+| `src/ui/SettingsTab.tsx` | Verbindungsarten (Mock/direkte URL), Panel **Werkzeuge** mit Maschinen-, Firmware-, Sand-Optik- und Testmodal-Buttons (`ST-022`, `ST-033`, `ST-034`, `ST-038`) |
+| `src/ui/SandStyleDialog.tsx` | Modal der Sand-Optik mit festem Beispielmuster, Presets, Auswahlen, Reglergruppen und Switches (`ST-017`, `ST-025`, `ST-034`) |
+| `src/ui/TestDialog.tsx` | Fester Dialog für den Testbereich mit Titel, Hinweis, Escape und Close-Button (`ST-033`) |
+| `src/ui/TestPanel.tsx` | Testmodal mit zwei Spalten (lesend/schreibend), Richtungssteuerung, Sicherheitsfreigabe, Protokollen und Export (`ST-016`, `ST-024`, `ST-033`) |
 | `src/diagnostics/selfTest.ts` | Browser-Selbsttest: `.thr`-Erzeugung, Vorschau, Statusvertrag, Speicher (Eigenentwicklung) |
 | `mock/firmwareMock.ts` | Firmware-Simulation für den Dev-Server (inkl. LEDs/Playlists/Diagnose/Potis) |
 

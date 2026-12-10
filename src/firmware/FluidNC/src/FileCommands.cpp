@@ -637,6 +637,13 @@ static Error xmodem_receive(const char* value, AuthenticationLevel auth_level, C
         log_info("Cannot open " << value);
         return Error::UploadFailed;
     }
+    // Eigenentwicklung (25.11.2026): Wie beim HTTP-Upload in WebServer.cpp
+    // erzeugt fopen("w") keine fehlenden Ordner. Für die Web-App auf der SD
+    // müssen aber /sd/web und /sd/web/assets angelegt werden, bevor XMODEM
+    // dorthin schreibt. Ein no-op, wenn die Ordner schon da sind.
+    // Original: original-source/dune-weaver-firmware/FluidNC/src/FileCommands.cpp
+    std::error_code mkdir_ec;
+    stdfs::create_directories(outfile->fpath().parent_path(), mkdir_ec);
     pollingPaused = true;
     bool oldCr    = out.setCr(false);
     delay_ms(1000);

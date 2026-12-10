@@ -1,4 +1,4 @@
-// Musterstudio: layerbasierte Mustergenerierung, Vorschau und `.thr`-Export.
+// Musterstudio: layerbasierte Mustergenerierung, Vorschau und Upload als `.thr`.
 //
 // Quelle: original-source/myversion_generation/sandtable-studio/src/app.js
 //         original-source/myversion_generation/sandtable-studio/index.html
@@ -12,18 +12,18 @@
 // direkt in der Vorschau per Zeiger/Finger verschieben, skalieren und drehen
 // (zusaetzlich zu den Zahlenfeldern). Hochladen/Starten nutzt die bestehende
 // Firmware-API der M1-App.
-// Eigenentwicklung der Bedienung: Layerliste, Form-Editor und Export bleiben
-// gleichzeitig sichtbar - frueher war das ein Drei-Schritt-Wizard, bei dem man
-// Layer anlegen und erst einen Schritt spaeter konfigurieren musste. Ein Klick
-// auf einen Layer oeffnet jetzt sofort dessen Form und Parameter. Die grosse
-// Vorschau bleibt oben fixiert, damit die Gesten auch auf dem Smartphone mit
-// dem Finger bedienbar sind; Export- und Laufoptionen stehen unten, die
-// Maschinenwerte zentral in den Einstellungen.
+// Eigenentwicklung der Bedienung (25.11.2026): Der Ablauf ist jetzt wieder ein
+// Drei-Schritt-Wizard wie im Playlist-Dialog - zuerst Dateiname, dann Muster,
+// dann die Laufentscheidungen (Wischen, Werkzeugweg, Hochladen, Starten). Im
+// zweiten Schritt oeffnet ein Klick auf einen Layer sofort dessen Form und
+// Parameter; die grosse Vorschau bleibt oben fixiert, damit die Gesten auch auf
+// dem Smartphone mit dem Finger bedienbar sind. Das lokale Speichern der `.thr`
+// wurde auf Wunsch entfernt: Das Muster geht direkt auf die SD-Karte. Die
+// Maschinenwerte stehen zentral in den Einstellungen.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { TableClient } from '../api/TableClient'
-import type { SandStatus } from '../api/types'
 import { useMachineSettings } from '../hooks/useMachineSettings'
 import { cartesianToPolarPoints } from '../pattern/thrPreview'
 import {
@@ -59,7 +59,6 @@ import { useDragReorder } from './useDragReorder'
 
 interface PatternStudioProps {
   client: TableClient
-  status: SandStatus | null
   onChanged: () => void
   onUploaded: () => void
 }
@@ -125,6 +124,20 @@ function ControlField({
   }
 
   const raw = shape[control.key]
+  if (control.text) {
+    return (
+      <label className="field">
+        <span>{control.label}</span>
+        <input
+          type="text"
+          maxLength={control.maxLength}
+          value={raw == null ? '' : String(raw)}
+          onChange={(event) => onChange(control.key, event.target.value)}
+        />
+      </label>
+    )
+  }
+
   if (control.checkbox) {
     return (
       <Toggle
@@ -289,9 +302,11 @@ function LayerRow({
 function PolylineEditor({
   points,
   onChange,
+  title = 'Formpunkte (lokal, mm)',
 }: {
   points: Array<{ x: number; y: number }>
   onChange: (points: Array<{ x: number; y: number }>) => void
+  title?: string
 }) {
   const [draft, setDraft] = useState({ x: 0, y: 0 })
 
@@ -304,7 +319,7 @@ function PolylineEditor({
   return (
     <div className="studio-controls">
       <div className="studio-section-head studio-section-head--small">
-        <h4>Formpunkte (lokal, mm)</h4>
+        <h4>{title}</h4>
         <span>{points.length}</span>
       </div>
 
@@ -378,12 +393,16 @@ function PolylineEditor({
   )
 }
 
-export function PatternStudio({ client, status, onChanged, onUploaded }: PatternStudioProps) {
+export function PatternStudio({ client, onChanged, onUploaded }: PatternStudioProps) {
   const [studio, setStudio] = useState<StudioState>(() => loadStudioState())
   const machine = useMachineSettings()
   const [clear, setClear] = useState<ClearMode>('none')
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  /** Drei-Schritt-Ablauf: Dateiname -> Muster -> Entscheidungen/Upload. */
+  const [step, setStep] = useState(1)
+  /** Freihandmodus der Vorschau: Ziehen erzeugt Punkte statt Transformation. */
+  const [drawMode, setDrawMode] = useState(false)
 
   // Der Tischradius liegt jetzt in den Einstellungen. Das Studio übernimmt
   // jede Änderung sofort, damit Vorschau, Export und Upload denselben Wert
@@ -406,6 +425,12 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
   }, [studio])
 
   const active = studio.layers.find((layer) => layer.id === studio.activeId) ?? null
+
+  // Ein Layer- oder Formwechsel beendet den Zeichenmodus, damit eine Geste
+  // nie auf einer anderen Ebene landet als die gerade sichtbar ist.
+  useEffect(() => {
+    setDrawMode(false)
+  }, [studio.activeId, active?.type])
 
   const toolpath = useMemo(() => buildToolpath(studio), [studio])
   const exported = useMemo(
@@ -493,6 +518,7 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
 
   function changeType(type: ShapeType) {
     if (!active) return
+    setDrawMode(false)
     const model = shapeModels[type]
     let layer: StudioLayer = { ...active, type, shape: model.initialState() }
     if (!model.fixedSize) layer = updateLayerAspect(layer, studio.machine)
@@ -563,45 +589,71 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
     }
   }
 
-  function downloadLocally() {
-    const blob = new Blob([exported.text], { type: 'text/plain' })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = fileName
-    anchor.click()
-    URL.revokeObjectURL(url)
-  }
-
   const controls: ShapeControl[] = active ? (shapeModels[active.type].controls ?? []) : []
   const selectedModel = active ? shapeModels[active.type] : null
-  const fixedMachineGeometry = Boolean(selectedModel?.fixedMachineGeometry)
+  // Freihand nutzt zwar Tischkoordinaten, belegt aber nicht den ganzen Tisch.
+  const fixedMachineGeometry = Boolean(selectedModel?.fixedMachineGeometry) && active?.type !== 'freehand'
+  const canContinue = step === 1 ? studio.export.fileName.trim().length > 0 : Boolean(exported.text)
 
   return (
     <div className="panel studio studio--wizard">
-      {/* Kein Wizard: Layer, Form und Export sind gleichzeitig erreichbar. */}
       <div className="studio-wizard__head">
         <div>
           <h2 className="panel-title">Musterstudio</h2>
-          <span className="wizard__count">Layer antippen und direkt konfigurieren</span>
+          <p className="page-modal__sub wizard__count">Schritt {step} von 3</p>
         </div>
         <span className="chip">{exported.lineCount.toLocaleString('de-DE')} Punkte</span>
       </div>
+      <div className="wizard__dots" aria-hidden="true">
+        {[1, 2, 3].map((number) => (
+          <span key={number} className={number <= step ? 'wizard__dot wizard__dot--on' : 'wizard__dot'} />
+        ))}
+      </div>
 
-      {/* Grosse Vorschau: Tippen, Ziehen, Skalieren und Drehen bleiben immer
-          direkt am Bildschirm bedienbar. */}
-      <div className="studio-wizard__preview">
+      {step === 1 && (
+        <div className="studio-wizard__step">
+          <p className="hint">Zuerst bekommt das Muster seinen Dateinamen. Daraus wird die Datei auf der SD-Karte.</p>
+          <label className="field">
+            <span>Dateiname</span>
+            <input
+              type="text"
+              value={studio.export.fileName}
+              placeholder="z. B. abendmuster"
+              maxLength={60}
+              onChange={(event) => patchExport({ fileName: event.target.value })}
+            />
+          </label>
+          <p className="hint">
+            Datei: <code>{patternPath}</code>
+          </p>
+        </div>
+      )}
+
+      {step === 2 && (
+        <>
+          {/* Grosse Vorschau: Tippen, Ziehen, Skalieren und Drehen bleiben immer
+              direkt am Bildschirm bedienbar. */}
+          <div className="studio-wizard__preview">
         <StudioPreview
           segments={toolpath.segments}
           layers={studio.layers}
           activeId={studio.activeId}
           machine={studio.machine}
-          status={status}
           onSelect={selectLayer}
           onTransform={transformLayer}
+          drawMode={drawMode}
+          onDraw={(points) =>
+            active &&
+            patchLayer(active.id, (layer) => ({
+              ...layer,
+              shape: shapeModels.freehand.normalizeState({ points }),
+            }))
+          }
         />
         <p className="studio-gesture-hint">
-          Tippen wählt aus · Ziehen verschiebt · Griffe skalieren und drehen
+          {drawMode
+            ? 'Zeichnen: Finger oder Maus über den Sand ziehen · neue Linie ersetzt die alte'
+            : 'Tippen wählt aus · Ziehen verschiebt · Griffe skalieren und drehen'}
         </p>
       </div>
 
@@ -676,6 +728,39 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
                   />
                 )}
 
+                {active.type === 'freehand' && (
+                  <div className="studio-controls">
+                    <div className="studio-section-head studio-section-head--small">
+                      <h4>Freihand zeichnen</h4>
+                      <span>{Array.isArray(active.shape.points) ? active.shape.points.length : 0}</span>
+                    </div>
+                    <p className="hint">
+                      Ziehe auf der Vorschau. Die Linie wird direkt in Tischkoordinaten gespeichert
+                      und liegt dort, wo du sie gezeichnet hast. Ein neuer Zug ersetzt die alte Form.
+                    </p>
+                    <button
+                      type="button"
+                      className={`touch-button${drawMode ? ' touch-button--active' : ''}`}
+                      aria-pressed={drawMode}
+                      onClick={() => setDrawMode((on) => !on)}
+                    >
+                      {drawMode ? 'Zeichnen beenden' : 'Freihand zeichnen'}
+                    </button>
+                    {!drawMode && (
+                      <PolylineEditor
+                        title="Gezeichnete Punkte (Tisch, mm)"
+                        points={Array.isArray(active.shape.points) ? active.shape.points : []}
+                        onChange={(points) =>
+                          patchLayer(active.id, (layer) => ({
+                            ...layer,
+                            shape: shapeModels.freehand.normalizeState({ points }),
+                          }))
+                        }
+                      />
+                    )}
+                  </div>
+                )}
+
                 {fixedMachineGeometry && (
                   <p className="notice notice--info">
                     Diese Form nutzt den gesamten Tisch; Position und Größe sind fest.
@@ -709,92 +794,107 @@ export function PatternStudio({ client, status, onChanged, onUploaded }: Pattern
         <section className="studio-workspace__column studio-workspace__column--export">
           <div className="studio-export">
             <div className="studio-section-head">
-              <h3>Export</h3>
+              <h3>Muster</h3>
               <span>{(sizeBytes / 1024).toFixed(1)} KB</span>
             </div>
-
-            <label className="field">
-              <span>Dateiname</span>
-              <input
-                type="text"
-                value={studio.export.fileName}
-                onChange={(event) => patchExport({ fileName: event.target.value })}
-              />
-              <small>
-                Liegt danach als <code>{patternPath}</code> auf der SD-Karte.
-              </small>
-            </label>
-
-            <div className="studio-section-head studio-section-head--small">
-              <h3>Export & Lauf</h3>
-            </div>
-
             <p className="hint">
-              Tischradius und Maschinenwerte stehen jetzt zentral unter <strong>Einstellungen → Maschine</strong>
-              (aktuell {machine.maxRadius} mm). Das Studio übernimmt sie automatisch.
+              <code>{patternPath}</code>
+              <br />
+              {exported.lineCount.toLocaleString('de-DE')} Punkte · Tischradius {machine.maxRadius} mm aus den
+              Einstellungen.
             </p>
-
-            <div className="studio-fields">
-              <label className="field">
-                <span>Vor dem Muster wischen (Clear)</span>
-                <select value={clear} onChange={(event) => setClear(event.target.value as ClearMode)}>
-                  {CLEAR_MODES.map((mode) => (
-                    <option key={mode.value} value={mode.value}>
-                      {mode.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <Toggle
-              className="studio-check"
-              checked={studio.export.reverse}
-              onChange={(checked) => patchExport({ reverse: checked })}
-              label="Werkzeugweg umdrehen (innen/außen tauschen)"
-            />
-
             <details className="thr-panel studio-preview-panel">
               <summary>Dateianfang anzeigen</summary>
               <pre>{previewLines}</pre>
             </details>
-
-            <div className="button-row">
-              <button
-                type="button"
-                className="touch-button"
-                onClick={() => void upload(false)}
-                disabled={busy !== null || !exported.text}
-              >
-                {busy === 'Hochladen' ? 'Lädt…' : 'Nur hochladen'}
-              </button>
-              <button
-                type="button"
-                className="touch-button"
-                onClick={downloadLocally}
-                disabled={busy !== null || !exported.text}
-              >
-                .thr speichern
-              </button>
-            </div>
-
-            {message && (
-              <p className={`notice ${message.startsWith('Fehler') ? 'notice--error' : 'notice--ok'}`}>{message}</p>
-            )}
           </div>
         </section>
       </div>
+        </>
+      )}
 
-      {/* Kein „Weiter“ mehr: Hochladen & Starten ist immer erreichbar. */}
+      {step === 3 && (
+        <div className="studio-workspace">
+          <section className="studio-workspace__column studio-workspace__column--export">
+            <div className="studio-export">
+              <div className="studio-section-head">
+                <h3>Fertigstellung</h3>
+                <span>{(sizeBytes / 1024).toFixed(1)} KB</span>
+              </div>
+
+              <p className="hint">
+                <code>{patternPath}</code> wird direkt auf die SD-Karte gelegt; ein lokales Speichern der `.thr`
+                gibt es hier nicht mehr.
+              </p>
+
+              <div className="studio-fields">
+                <label className="field">
+                  <span>Vor dem Muster wischen (Clear)</span>
+                  <select value={clear} onChange={(event) => setClear(event.target.value as ClearMode)}>
+                    {CLEAR_MODES.map((mode) => (
+                      <option key={mode.value} value={mode.value}>
+                        {mode.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <Toggle
+                className="studio-check"
+                checked={studio.export.reverse}
+                onChange={(checked) => patchExport({ reverse: checked })}
+                label="Werkzeugweg umdrehen (innen/außen tauschen)"
+              />
+
+              <details className="thr-panel studio-preview-panel">
+                <summary>Dateianfang anzeigen</summary>
+                <pre>{previewLines}</pre>
+              </details>
+
+              {message && (
+                <p className={`notice ${message.startsWith('Fehler') ? 'notice--error' : 'notice--ok'}`}>{message}</p>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
       <div className="wizard__nav studio-wizard__nav">
-        <button
-          type="button"
-          className="touch-button touch-button--primary"
-          onClick={() => void upload(true)}
-          disabled={busy !== null || !exported.text}
-        >
-          {busy === 'Hochladen & Starten' ? 'Läuft…' : 'Hochladen & starten'}
-        </button>
+        {step > 1 && (
+          <button type="button" className="touch-button" onClick={() => setStep(step - 1)} disabled={busy !== null}>
+            Zurück
+          </button>
+        )}
+        {step < 3 ? (
+          <button
+            type="button"
+            className="touch-button touch-button--primary"
+            disabled={!canContinue}
+            onClick={() => setStep(step + 1)}
+          >
+            Weiter
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="touch-button"
+              onClick={() => void upload(false)}
+              disabled={busy !== null || !exported.text}
+            >
+              {busy === 'Hochladen' ? 'Lädt…' : 'Hochladen'}
+            </button>
+            <button
+              type="button"
+              className="touch-button touch-button--primary"
+              onClick={() => void upload(true)}
+              disabled={busy !== null || !exported.text}
+            >
+              {busy === 'Hochladen & Starten' ? 'Läuft…' : 'Hochladen & starten'}
+            </button>
+          </>
+        )}
       </div>
     </div>
   )

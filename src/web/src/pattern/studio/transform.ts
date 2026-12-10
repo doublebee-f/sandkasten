@@ -89,6 +89,64 @@ export function rotationFromPointer(
   return roundTenth(snapRotation(startRotation - (delta * 180) / Math.PI))
 }
 
+/** Achsenparalleles Rechteck in Tischkoordinaten (Container des Layers). */
+export interface WorldBox {
+  left: number
+  right: number
+  bottom: number
+  top: number
+}
+
+/** Ecke des mitgedrehten Rahmens inklusive der Ziehrichtung im Layer-System. */
+export interface RotatedBoxCorner extends StudioPoint {
+  key: 'nw' | 'ne' | 'se' | 'sw'
+  sx: 1 | -1
+  sy: 1 | -1
+}
+
+/**
+ * Punkt um einen Mittelpunkt drehen - mit demselben Vorzeichen wie
+ * `transformedPoints` in `src/pattern/studio/pipeline.ts`.
+ *
+ * Quelle: original-source/myversion_generation/sandtable-studio/src/app.js,
+ *         `transformedPoints` (Drehung um den Layer-Mittelpunkt).
+ */
+export function rotateAround(point: StudioPoint, center: StudioPoint, rotation: number): StudioPoint {
+  const angle = (-Number(rotation || 0) * Math.PI) / 180
+  const dx = point.x - center.x
+  const dy = point.y - center.y
+  return {
+    x: center.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+    y: center.y + dx * Math.sin(angle) + dy * Math.cos(angle),
+  }
+}
+
+/**
+ * Ecken des Transformationsrahmens mit dem Layer drehen.
+ *
+ * Der Rahmen bleibt damit die "Maske" des Musters: Er wird beim Drehen nicht
+ * groesser und zeigt weiterhin die vier Griffe an denselben Formkanten. Die
+ * Vorzeichen `sx`/`sy` entsprechen dem lokalen Layer-System aus
+ * `layerLocalFromWorld`, damit Ziehen an einer Ecke weiterhin die richtige
+ * Kante veraendert.
+ */
+export function rotatedBoxCorners(
+  box: WorldBox,
+  center: StudioPoint,
+  rotation: number,
+): RotatedBoxCorner[] {
+  const corners: RotatedBoxCorner[] = [
+    { key: 'nw', x: box.left, y: box.top, sx: -1, sy: 1 },
+    { key: 'ne', x: box.right, y: box.top, sx: 1, sy: 1 },
+    { key: 'se', x: box.right, y: box.bottom, sx: 1, sy: -1 },
+    { key: 'sw', x: box.left, y: box.bottom, sx: -1, sy: -1 },
+  ]
+  return corners.map((corner) => ({
+    ...corner,
+    ...rotateAround(corner, center, rotation),
+  }))
+}
+
 export interface ResizeGesture {
   /** Vorzeichen der gezogenen Ecke: ost/west und nord/sued. */
   sx: 1 | -1

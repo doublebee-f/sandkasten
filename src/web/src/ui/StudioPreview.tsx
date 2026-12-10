@@ -14,18 +14,20 @@
 // kraeftig, die uebrigen dezenter. Verbindungen sind gestrichelt. Die
 // Gestenrechnung liegt testbar in `pattern/studio/transform.ts`.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import type { SandStatus } from '../api/types'
+import { appendDrawPoint } from '../pattern/studio/freehand'
 import { transformedPoints } from '../pattern/studio/pipeline'
 import { shapeModels } from '../pattern/studio/registry'
 import {
   layerLocalFromWorld,
   moveFromPointer,
   resizeFromPointer,
+  rotatedBoxCorners,
   rotationFromPointer,
   scaleLayerByWheel,
 } from '../pattern/studio/transform'
+import type { RotatedBoxCorner, WorldBox } from '../pattern/studio/transform'
 import type { MachineSettings, StudioLayer, StudioPoint, ToolpathSegment } from '../pattern/studio/types'
 import { SandPreview } from './SandPreview'
 
@@ -39,9 +41,12 @@ interface StudioPreviewProps {
   layers: StudioLayer[]
   activeId: string | null
   machine: MachineSettings
-  status?: SandStatus | null
   onSelect: (id: string | null) => void
   onTransform: (id: string, patch: LayerTransformPatch) => void
+  /** Freihandmodus: Ziehen schreibt Punkte statt den Layer zu verschieben. */
+  drawMode?: boolean
+  /** Neuer Punktzug aus der Vorschau (Tischkoordinaten in mm). */
+  onDraw?: (points: StudioPoint[]) => void
 }
 
 /** Tischrand im 100x100-viewBox. */
@@ -62,6 +67,10 @@ type Gesture = { pointerId: number } & (
       center: StudioPoint
       startAngle: number
       startRotation: number
+    }
+  | {
+      kind: 'draw'
+      points: StudioPoint[]
     }
   | {
       kind: 'resize'
@@ -93,24 +102,6 @@ function toPath(points: StudioPoint[], maxRadius: number): string {
     .join(' ')
 }
 
-/** Aktuelle Kugelposition aus theta/rho (Firmware-Konvention). */
-function ballPosition(status?: SandStatus | null): { x: number; y: number } | null {
-  if (!status || typeof status.theta !== 'number' || typeof status.rho !== 'number') return null
-  if (!Number.isFinite(status.theta) || !Number.isFinite(status.rho)) return null
-  const rho = Math.max(0, Math.min(1, status.rho))
-  return {
-    x: 50 + rho * VIEW_RADIUS * Math.sin(status.theta),
-    y: 50 - rho * VIEW_RADIUS * Math.cos(status.theta),
-  }
-}
-
-interface ScreenBox {
-  left: number
-  right: number
-  top: number
-  bottom: number
-}
-
 /** Kann der Layer in der Vorschau verschoben werden? */
 function canMoveLayer(layer: StudioLayer): boolean {
   const model = shapeModels[layer.type]
@@ -123,17 +114,62 @@ function canResizeLayer(layer: StudioLayer): boolean {
   return Boolean(model) && !model.fixedSize && !model.fixedMachineGeometry
 }
 
-/** Bildschirm-Rechteck um den aktiven Layer (fuer Rahmen und Eckgriffe). */
-function layerScreenBox(layer: StudioLayer, machine: MachineSettings): ScreenBox | null {
-  const points = transformedPoints(layer, machine)
+/** Unrotiertes Rechteck um den Layer in Tischkoordinaten. */
+function localWorldBox(layer: StudioLayer, machine: MachineSettings): WorldBox | null {
+  // Die Form ohne Drehung vermessen. Der resultierende Rahmen wird danach
+  // genau wie das Muster um den Layer-Mittelpunkt gedreht.
+  const points = transformedPoints({ ...layer, rotation: 0 }, machine)
   if (points.length < 2) return null
-  const screen = points.map((point) => toScreen(point, machine.maxRadius))
   return {
-    left: Math.min(...screen.map((point) => point.x)),
-    right: Math.max(...screen.map((point) => point.x)),
-    top: Math.min(...screen.map((point) => point.y)),
-    bottom: Math.max(...screen.map((point) => point.y)),
+    left: Math.min(...points.map((point) => point.x)),
+    right: Math.max(...points.map((point) => point.x)),
+    bottom: Math.min(...points.map((point) => point.y)),
+    top: Math.max(...points.map((point) => point.y)),
   }
+}
+
+interface TransformFrame {
+  /** Ecken in SVG-Koordinaten, inklusive Ziehrichtung im lokalen Layer-System. */
+  corners: RotatedBoxCorner[]
+  center: { x: number; y: number }
+  stemFrom: { x: number; y: number }
+  stemTo: { x: number; y: number }
+  rotateHandle: { x: number; y: number }
+}
+
+/**
+ * Transformationsrahmer des aktiven Layers.
+ *
+ * Quelle: original-source/myversion_generation/sandtable-studio/src/app.js
+ *         (`renderTransformControls`) und
+ *         original-source/sandify/src/features/preview/ShapePreview.js
+ *         (Eckgriffe und Drehgriff). Angepasst: Der Rahmen ist jetzt ein
+ *         gedrehtes Viereck statt eines immer groesser werdenden,
+ *         achsenparallelen Rechtecks.
+ */
+function transformFrame(layer: StudioLayer, machine: MachineSettings): TransformFrame | null {
+  const box = localWorldBox(layer, machine)
+  if (!box) return null
+  const maxRadius = machine.maxRadius
+  const scale = maxRadius > 0 ? VIEW_RADIUS / maxRadius : 0
+  const centerWorld = { x: Number(layer.x || 0), y: Number(layer.y || 0) }
+  const corners = rotatedBoxCorners(box, centerWorld, layer.rotation).map((corner) => ({
+    ...corner,
+    ...toScreen(corner, maxRadius),
+  }))
+  const center = toScreen(centerWorld, maxRadius)
+
+  // Der Drehgriff steht senkrecht ueber der lokalen Oberkante und wandert
+  // mit dieser mit. Die y-Achse des Bildschirms zeigt nach unten.
+  const halfHeight = ((box.top - box.bottom) / 2) * scale
+  const radians = (Number(layer.rotation || 0) * Math.PI) / 180
+  const north = { x: Math.sin(radians), y: -Math.cos(radians) }
+  const stemFrom = { x: center.x + north.x * halfHeight, y: center.y + north.y * halfHeight }
+  const rotateHandle = {
+    x: center.x + north.x * (halfHeight + 10),
+    y: center.y + north.y * (halfHeight + 10),
+  }
+  return { corners, center, stemFrom, stemTo: rotateHandle, rotateHandle }
 }
 
 export function StudioPreview({
@@ -141,12 +177,16 @@ export function StudioPreview({
   layers,
   activeId,
   machine,
-  status,
   onSelect,
   onTransform,
+  drawMode = false,
+  onDraw,
 }: StudioPreviewProps) {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const gestureRef = useRef<Gesture | null>(null)
+  // Live-Punkte der laufenden Zeichengeste; das Ergebnis geht erst bei
+  // Pointer-Up an den Layer, ein Abbruch lässt den alten Zustand stehen.
+  const [draft, setDraft] = useState<StudioPoint[]>([])
   const maxRadius = machine.maxRadius
 
   const activeLayer = layers.find((layer) => layer.id === activeId) ?? null
@@ -167,6 +207,15 @@ export function StudioPreview({
     const screenY = rect.height > 0 ? ((event.clientY - rect.top) / rect.height) * 100 : 50
     const scale = maxRadius > 0 ? maxRadius / VIEW_RADIUS : 0
     return { x: (screenX - 50) * scale, y: (50 - screenY) * scale }
+  }
+
+  /** Freihandzug beginnen - auch auf freiem Sand oder einem bestehenden Pfad. */
+  function startDraw(event: ReactPointerEvent<SVGSVGElement>) {
+    event.preventDefault()
+    const point = clientToWorld(event)
+    gestureRef.current = { kind: 'draw', pointerId: event.pointerId, points: [point] }
+    setDraft([point])
+    svgRef.current?.setPointerCapture(event.pointerId)
   }
 
   function startGesture(event: ReactPointerEvent<SVGElement>, gesture: Gesture) {
@@ -230,6 +279,15 @@ export function StudioPreview({
     if (!gesture || gesture.pointerId !== event.pointerId) return
     const point = clientToWorld(event)
 
+    if (gesture.kind === 'draw') {
+      const next = appendDrawPoint(gesture.points, point)
+      if (next !== gesture.points) {
+        gesture.points = next
+        setDraft(next)
+      }
+      return
+    }
+
     if (gesture.kind === 'move') {
       onTransform(
         gesture.layerId,
@@ -273,6 +331,10 @@ export function StudioPreview({
     const gesture = gestureRef.current
     if (!gesture || gesture.pointerId !== event.pointerId) return
     gestureRef.current = null
+    if (gesture.kind === 'draw') {
+      onDraw?.(gesture.points)
+      setDraft([])
+    }
     if (svgRef.current?.hasPointerCapture(event.pointerId)) {
       svgRef.current.releasePointerCapture(event.pointerId)
     }
@@ -296,20 +358,8 @@ export function StudioPreview({
     return () => svg.removeEventListener('wheel', handleWheel)
   }, [onTransform])
 
-  const ball = ballPosition(status)
-  const running = Boolean(status?.running)
-  const box =
-    activeLayer && canResizeLayer(activeLayer) ? layerScreenBox(activeLayer, machine) : null
-  const center = activeLayer ? toScreen({ x: activeLayer.x, y: activeLayer.y }, maxRadius) : null
-  const rotateY = box ? Math.max(4, box.top - 12) : 0
-  const corners = box
-    ? ([
-        { key: 'nw', x: box.left, y: box.top, sx: -1, sy: 1 },
-        { key: 'ne', x: box.right, y: box.top, sx: 1, sy: 1 },
-        { key: 'sw', x: box.left, y: box.bottom, sx: -1, sy: -1 },
-        { key: 'se', x: box.right, y: box.bottom, sx: 1, sy: -1 },
-      ] as const)
-    : []
+  const frame =
+    activeLayer && canResizeLayer(activeLayer) ? transformFrame(activeLayer, machine) : null
 
   return (
     <div className="studio-preview">
@@ -322,6 +372,11 @@ export function StudioPreview({
         role="img"
         aria-label="Vorschau des Musters auf dem Sandbett"
         onPointerDown={(event) => {
+          // Im Zeichenmodus gilt jede Stelle der Vorschau als Startpunkt.
+          if (drawMode) {
+            startDraw(event)
+            return
+          }
           // Tippen auf freie Sandflaeche hebt die Auswahl auf. Pfade, Griffe
           // und der Transformationsrahmen stoppen die Weitergabe selbst.
           if (event.target === event.currentTarget) onSelect(null)
@@ -361,8 +416,14 @@ export function StudioPreview({
           )
         })}
 
-        {/* Unsichtbare, breite Trefferflaechen: mit dem Finger leichter zu treffen. */}
-        {segments.map((segment, index) => {
+        {/* Live-Linie der laufenden Zeichengeste. */}
+        {drawMode && draft.length > 0 && (
+          <path d={toPath(draft, maxRadius)} className="studio-preview__draw" />
+        )}
+
+        {/* Unsichtbare, breite Trefferflaechen: mit dem Finger leichter zu treffen.
+            Im Zeichenmodus duerfen sie den Startpunkt nicht abfangen. */}
+        {!drawMode && segments.map((segment, index) => {
           if (segment.kind !== 'layer') return null
           const layer = layers.find((item) => item.id === segment.layerId)
           if (!layer || !layer.visible || !canMoveLayer(layer)) return null
@@ -389,21 +450,20 @@ export function StudioPreview({
           )
         })}
 
-        {/* Transformationsrahmen des aktiven Layers (nur bei skalierbaren Formen). */}
-        {activeLayer && box && center && (
+        {/* Transformationsrahmen des aktiven Layers (nur bei skalierbaren
+            Formen). Das Viereck dreht sich mit dem Muster; die Griffe bleiben
+            an denselben Kanten. */}
+        {!drawMode && activeLayer && frame && (
           <g className="studio-preview__transform">
-            <rect
-              x={box.left}
-              y={box.top}
-              width={Math.max(1, box.right - box.left)}
-              height={Math.max(1, box.bottom - box.top)}
+            <polygon
+              points={frame.corners.map((corner) => `${corner.x.toFixed(2)},${corner.y.toFixed(2)}`).join(' ')}
               className="studio-preview__transform-box"
               onPointerDown={(event) => startMove(event, activeLayer)}
             >
               <title>Ziehen: Layer verschieben</title>
-            </rect>
+            </polygon>
 
-            {corners.map((corner) => (
+            {frame.corners.map((corner) => (
               <g key={corner.key}>
                 <circle
                   cx={corner.x}
@@ -429,22 +489,22 @@ export function StudioPreview({
             ))}
 
             <line
-              x1={center.x}
-              y1={box.top}
-              x2={center.x}
-              y2={rotateY}
+              x1={frame.stemFrom.x}
+              y1={frame.stemFrom.y}
+              x2={frame.stemTo.x}
+              y2={frame.stemTo.y}
               className="studio-preview__rotate-stem"
             />
             <circle
-              cx={center.x}
-              cy={rotateY}
+              cx={frame.rotateHandle.x}
+              cy={frame.rotateHandle.y}
               r={7.5}
               className="studio-preview__handle-hit studio-preview__handle-hit--rotate"
               onPointerDown={(event) => startRotate(event, activeLayer)}
             />
             <circle
-              cx={center.x}
-              cy={rotateY}
+              cx={frame.rotateHandle.x}
+              cy={frame.rotateHandle.y}
               r={4}
               className="studio-preview__rotate-handle"
               onPointerDown={(event) => startRotate(event, activeLayer)}
@@ -454,7 +514,6 @@ export function StudioPreview({
           </g>
         )}
 
-        {ball && <circle cx={ball.x} cy={ball.y} r={3.2} className={`sand-bed__ball${running ? ' sand-bed__ball--running' : ''}`} />}
       </svg>
     </div>
   )

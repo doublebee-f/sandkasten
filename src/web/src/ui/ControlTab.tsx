@@ -5,7 +5,8 @@
 // Touch-Knoepfe, Status-/Fortschrittsbereich, LED-Kachel mit Modal.
 // Angepasst: React statt Svelte; nur die in unserer Firmware vorhandenen
 // /sand_*-Routen. Der LED-Editor ist als eigenes Modal ausgelagert
-// (LedEditor.tsx) und arbeitet direkt gegen /sand_led.
+// (LedEditor.tsx) und arbeitet direkt gegen /sand_led. Die Sand-Optik liegt
+// jetzt als Dialog in den Einstellungen (SandStyleDialog.tsx).
 
 import { useEffect, useRef, useState } from 'react'
 import type { TableClient } from '../api/TableClient'
@@ -16,16 +17,6 @@ import { useSmoothProgress } from '../hooks/useSmoothProgress'
 import { LedEditor } from './LedEditor'
 import { effectLabel } from './ledOptions'
 import { SandBed } from './SandBed'
-import { Toggle } from './Toggle'
-import {
-  activeSandPreset,
-  applySandPreset,
-  resetSandStyle,
-  SAND_PRESETS,
-  SAND_STYLE_RANGES,
-  setSandStyle,
-} from './sandStyle'
-import type { EnumSandStyleKey, NumericSandStyleKey, SandStyle } from './sandStyle'
 
 interface ControlTabProps {
   client: TableClient
@@ -50,121 +41,10 @@ function stateTone(state: string): string {
   return 'offline'
 }
 
-/** Beschriftung und Erklärung aller Regler der Sand-Optik (nur Anzeige). */
-const SAND_CONTROL_LABELS: Record<NumericSandStyleKey, { label: string; hint: string }> = {
-  grooveDepth: { label: 'Rillentiefe', hint: 'Wie tief die Kugel den Sand eindrückt.' },
-  grooveStrength: { label: 'Rillenstärke', hint: 'Wie schnell eine Stelle ihre Endtiefe erreicht.' },
-  grooveEdge: { label: 'Furchenrand', hint: 'Weicher oder schärferer Übergang in die Ebene.' },
-  rimHeight: { label: 'Wallhöhe', hint: 'Wie hoch der Sand neben der Furche liegt.' },
-  rimWidth: { label: 'Wallbreite', hint: 'Wie weit der Wall nach aussen reicht.' },
-  rimStrength: { label: 'Wall-Stärke', hint: 'Eigene Geschwindigkeit des Walls, unabhängig von der Furche.' },
-  ballRadius: { label: 'Kugelgröße', hint: 'Breite von Furche und Wall zusammen.' },
-  ballShadow: { label: 'Kugelschatten', hint: 'Stärke des Kontaktschattens unter der Kugel.' },
-  liveLineFactor: { label: 'Live-Linienbreite', hint: 'Dickere oder feinere Spur im laufenden Sandbett.' },
-  followTau: { label: 'Kugel-Nachlauf', hint: 'Wie weich die Kugel dem gemeldeten Fortschritt folgt.' },
-  relaxation: { label: 'Rückfederung', hint: 'Opt-in: alte Furchen verblassen langsam statt zu bleiben.' },
-  previewLineFactor: { label: 'Vorschau-Linienbreite', hint: 'Feinere oder kräftigere Linien in Bildern und Kacheln.' },
-  previewSupersample: { label: 'Vorschau-Überabtastung', hint: 'Mehr Zellen für feine Linien – kostet Zeit und Speicher.' },
-  previewFieldMax: { label: 'Vorschau-Feldmaximum', hint: 'Obergrenze der Feldkante statischer Bilder.' },
-  contrast: { label: 'Relief-Kontrast', hint: 'Stärke der Schattierung im Sand.' },
-  colorGain: { label: 'Farbsättigung', hint: 'Kräftigere oder blassere Sandtöne.' },
-  toneGamma: { label: 'Tonwert-Gamma', hint: 'Tiefen oder helle Flächen betonen.' },
-  grainStrength: { label: 'Kornstärke', hint: 'Feine Sandtextur; 0 ergibt eine glatte Fläche.' },
-  lightAngle: { label: 'Lichtrichtung', hint: 'Wandert das Licht, ändert sich der Relief-Eindruck.' },
-  vignetteStrength: { label: 'Randabdunklung', hint: 'Tiefe am Rand; 0 ergibt eine flache Fläche.' },
-}
-
-/** Gruppen halten die viele Regler übersichtlich; die ersten zwei sind offen. */
-const SAND_GROUPS: Array<{ title: string; hint: string; keys: NumericSandStyleKey[] }> = [
-  {
-    title: 'Furche & Wall',
-    hint: 'Form der Spur. Diese Werte bestimmen, wie plastisch eine Furche wirkt.',
-    keys: ['grooveDepth', 'grooveStrength', 'grooveEdge', 'rimHeight', 'rimWidth', 'rimStrength'],
-  },
-  {
-    title: 'Farbe & Relief',
-    hint: 'Farbrampe, Korn und Beleuchtung – der schnellste Weg zu einem neuen Stil.',
-    keys: ['contrast', 'colorGain', 'toneGamma', 'grainStrength', 'lightAngle', 'vignetteStrength'],
-  },
-  {
-    title: 'Kugel & Bewegung',
-    hint: 'Marker und Feintuning des laufenden Sandbetts.',
-    keys: ['ballRadius', 'ballShadow', 'liveLineFactor', 'followTau', 'relaxation'],
-  },
-  {
-    title: 'Statische Vorschau',
-    hint: 'Nur für Kacheln, Studio-Vorschau und das PNG auf der SD-Karte.',
-    keys: ['previewLineFactor', 'previewSupersample', 'previewFieldMax'],
-  },
-]
-
-/** Auswahlfelder für Werte mit festen Möglichkeiten. */
-const SAND_SELECTS: Array<{
-  key: EnumSandStyleKey
-  label: string
-  hint: string
-  options: Array<{ value: string; label: string }>
-}> = [
-  {
-    key: 'palette',
-    label: 'Sandfarbe',
-    hint: 'Warm, neutral, hell oder dunkel.',
-    options: [
-      { value: 'warm', label: 'Warm (Original)' },
-      { value: 'neutral', label: 'Neutral' },
-      { value: 'hell', label: 'Hell' },
-      { value: 'dunkel', label: 'Dunkel' },
-    ],
-  },
-  {
-    key: 'rimProfile',
-    label: 'Wall-Profil',
-    hint: 'Sinusförmig, flaches Plateau oder spitze Kante.',
-    options: [
-      { value: 'sinus', label: 'Sinus' },
-      { value: 'flach', label: 'Flach' },
-      { value: 'spitz', label: 'Spitz' },
-    ],
-  },
-  {
-    key: 'ballStyle',
-    label: 'Kugel-Darstellung',
-    hint: 'Metallisch, flach oder ganz ohne Marker.',
-    options: [
-      { value: 'metall', label: 'Metall' },
-      { value: 'flach', label: 'Flach' },
-      { value: 'aus', label: 'Aus' },
-    ],
-  },
-  {
-    key: 'smoothingQuality',
-    label: 'Skalierungsqualität',
-    hint: 'Weiche oder kantigere Verkleinerung der Vorschau.',
-    options: [
-      { value: 'low', label: 'Schnell' },
-      { value: 'medium', label: 'Mittel' },
-      { value: 'high', label: 'Weich' },
-    ],
-  },
-]
-
-function formatSandValue(key: NumericSandStyleKey, value: number): string {
-  if (key === 'grooveDepth' || key === 'vignetteStrength') return `${Math.round(value * 100)} %`
-  if (key === 'lightAngle') return `${Math.round(value)}°`
-  if (key === 'previewSupersample') return `${value}×`
-  if (key === 'previewFieldMax') return `${value} px`
-  if (key === 'contrast') return value.toFixed(1)
-  if (key === 'rimHeight' || key === 'relaxation') return value.toFixed(3)
-  if (key === 'followTau') return `${value.toFixed(2)} s`
-  return value.toFixed(2)
-}
-
 export function ControlTab({ client, status, error, lastUpdated, refresh }: ControlTabProps) {
   const { busy, message, run, setMessage } = useTableAction(refresh)
   const [ledOpen, setLedOpen] = useState(false)
   const [statusOpen, setStatusOpen] = useState(false)
-  // Die Sand-Optik steht direkt neben der Anzeige und ist standardmaessig offen.
-  const [sandOpen, setSandOpen] = useState(true)
   const [feed, setFeed] = useState(500)
   const pendingFeed = useRef<number | null>(null)
   const feedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -225,23 +105,11 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
     setStatusOpen(false)
   }
 
-  function changeSandValue<K extends keyof SandStyle>(key: K, value: SandStyle[K]) {
-    setSandStyle({ [key]: value } as Pick<SandStyle, K>)
-  }
-
-  /** Enum-Auswahl: der Wert kommt aus <select> und ist dort immer eine Zeichenkette. */
-  function changeSandEnum(key: EnumSandStyleKey, value: string) {
-    setSandStyle({ [key]: value } as Partial<SandStyle>)
-  }
-
   return (
     <section className="tab-panel" aria-label="Steuerung">
-      {/* Anzeige und Regler stehen in einem Raster: so bleibt das Sandbett
-          zusammen mit seinen Parametern sichtbar, ohne ein Modal zu oeffnen. */}
-      <div className="sandbed-layout">
-        <div className="sandbed-card">
-          {/* Der Verbindungspunkt sitzt jetzt in der Live-Anzeige statt in einer
-              eigenen Kopfzeile. Nur bei Auffälligkeiten steht ein Text dabei. */}
+      <div className="sandbed-card">
+          {/* Bereitschaftspunkt oben links in der Live-Anzeige; rechts oben
+              bleiben die Aktionsknöpfe frei. Nur bei Auffälligkeiten steht ein Text dabei. */}
           <span
             className={`status-dot status-dot--${online ? stateTone(state) : 'offline'}`}
             title={state}
@@ -261,6 +129,7 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
             rawProgress={status?.progress}
             debug={sandStyle.showPosition}
           />
+          {/* θ/ρ als eigene Reihe unter dem Sandbett, ohne die Vorschau zu überdecken. */}
           <div className="metric-stack">
             <div className="metric">
               <p>θ</p>
@@ -302,132 +171,8 @@ export function ControlTab({ client, status, error, lastUpdated, refresh }: Cont
                 <path d="M12 3v1M4.9 5.9l.7.7M19.1 5.9l-.7.7" strokeLinecap="round" />
               </svg>
             </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={sandOpen ? 'Sand-Optik ausblenden' : 'Sand-Optik einblenden'}
-              aria-expanded={sandOpen}
-              aria-controls="sandbed-controls"
-              title="Sand-Optik"
-              onClick={() => setSandOpen((open) => !open)}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <path d="M4 7h10M18 7h2M4 17h2M10 17h10" strokeLinecap="round" />
-                <circle cx="16" cy="7" r="2" />
-                <circle cx="8" cy="17" r="2" />
-              </svg>
-            </button>
           </div>
         </div>
-
-        {/* Inline-Panel statt Modal: die Regler bleiben neben dem Sandbett
-            sichtbar. Der Regler-Knopf in der Anzeige blendet es ein/aus. */}
-        {sandOpen && (
-          <aside className="sandbed-controls" id="sandbed-controls" aria-label="Sand-Optik">
-            <div className="sandbed-controls__head">
-              <h3>Sand-Optik</h3>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Sand-Optik ausblenden"
-                title="Ausblenden"
-                onClick={() => setSandOpen(false)}
-              >
-                ✕
-              </button>
-            </div>
-
-            <p className="hint">Nur für die Anzeige – der Tisch zeichnet unverändert weiter.</p>
-
-            <div className="sand-presets" role="group" aria-label="Sand-Stil-Presets">
-              {SAND_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  className={`sand-preset${activeSandPreset() === preset.id ? ' sand-preset--on' : ''}`}
-                  aria-pressed={activeSandPreset() === preset.id}
-                  title={preset.hint}
-                  onClick={() => applySandPreset(preset.id)}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-            <p className="hint">
-              Presets setzen die Stilwerte auf einmal. Danach lassen sich einzelne Regler weiter anpassen.
-            </p>
-
-            <div className="sand-selects">
-              {SAND_SELECTS.map((select) => (
-                <label className="field" key={select.key}>
-                  <span>{select.label}</span>
-                  <select
-                    value={String(sandStyle[select.key])}
-                    onChange={(event) => changeSandEnum(select.key, event.target.value)}
-                  >
-                    {select.options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                  <small>{select.hint}</small>
-                </label>
-              ))}
-            </div>
-
-            {SAND_GROUPS.map((group, index) => (
-              <details className="sand-group" key={group.title} open={index < 2}>
-                <summary>{group.title}</summary>
-                <p className="hint">{group.hint}</p>
-                {group.keys.map((key) => {
-                  const range = SAND_STYLE_RANGES[key]
-                  const { label, hint } = SAND_CONTROL_LABELS[key]
-                  return (
-                    <div className="sand-setting" key={key}>
-                      <div className="sand-setting__row">
-                        <span>
-                          <strong>{label}</strong>
-                          <small>{hint}</small>
-                        </span>
-                        <span className="sand-setting__value">{formatSandValue(key, sandStyle[key])}</span>
-                      </div>
-                      <input
-                        className="range"
-                        type="range"
-                        min={range.min}
-                        max={range.max}
-                        step={range.step}
-                        value={sandStyle[key]}
-                        aria-label={label}
-                        onChange={(event) => changeSandValue(key, Number(event.target.value))}
-                      />
-                    </div>
-                  )
-                })}
-              </details>
-            ))}
-
-            <div className="sand-switches">
-              <Toggle
-                checked={sandStyle.showPosition}
-                onChange={(checked) => changeSandValue('showPosition', checked)}
-                label="Position anzeigen"
-                description="Gemeldete Position blau, Dateiposition gelb – Abweichung zeigt Kalibrierungsbedarf."
-              />
-              <Toggle
-                checked={sandStyle.highResolution}
-                onChange={(checked) => changeSandValue('highResolution', checked)}
-                label="Hohe Auflösung"
-                description="Live-Bett mit Vorschau-Auflösung zeichnen; kostet deutlich mehr Rechenzeit."
-              />
-            </div>
-            <button type="button" className="touch-button" onClick={resetSandStyle}>
-              Werkseinstellung
-            </button>
-          </aside>
-        )}
-      </div>
 
       {/* Transport-Leiste wie beim Kassettenrecorder: nur Symbole. */}
       <div className="transport">

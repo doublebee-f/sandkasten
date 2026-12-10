@@ -286,8 +286,8 @@ Die Firmware-Konfiguration ist die **Übersetzungsstelle** zwischen Schaltplan u
 
 **Abweichungen unseres Aufbaus gegenüber der V2.1-Referenz:**
 
-- `macro0_pin: NO_PIN`, weil der zweite ADC-Eingang als **Poti 2** (Feedrate-Override) reserviert ist.
-- **Poti 1/2** auf ADC1; die ADC-Auswertung ist als `analog_controls:` (`AnalogControls`) implementiert. In der produktiven `config.yaml` bleiben beide bis zur Hardware-Prüfung auf `NO_PIN`; im Dev-Test (`config_dev_esp32.yaml`) sind sie aktiv. Die konkreten Eingänge stehen nur in den Configs.
+- `macro0_pin: NO_PIN`, weil der zweite ADC-Eingang (EXP1 Pin 8) als **Poti 1** (LED-Helligkeit) reserviert ist.
+- **Poti 1/2** auf ADC1 (EXP1 Pin 8 und Z−-Header); die ADC-Auswertung ist als `analog_controls:` (`AnalogControls`) implementiert und in der produktiven `config.yaml` aktiv. Poti 2 läuft über die 5-V-Eingangskonditionierung des Endstop-Headers. Die konkreten Pins stehen nur in den Configs.
 - LED-Streifen mit **60 Pixeln** und **GRB** (Referenz: 75 Pixel, RGB).
 - Endschalter-Pins sind **vorläufig**; das Homing-Verfahren ist noch nicht entschieden.
 

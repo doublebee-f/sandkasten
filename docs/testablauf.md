@@ -1,11 +1,12 @@
 # Testablauf für den Prototyp (erste Inbetriebnahme)
 
-Dieses Dokument beschreibt, wie der Sandtisch morgen mit dem neuen
-**Hardware-Testbereich** im eigenen Tab **Test** der Web-App geprüft wird. Der
-Testbereich selbst liegt in `src/web/src/ui/TestPanel.tsx` und wird von
-`src/web/src/ui/TestTab.tsx` eingebunden; die einzelnen
-Routen und Kommandos sind in `docs/firmware/API.md` und
-`docs/firmware/COMMANDS.md` beschrieben.
+Dieses Dokument beschreibt, wie der Sandtisch morgen mit dem
+**Hardware-Testbereich** in der Web-App geprüft wird. Der Testbereich liegt
+hinter dem Button **„Testbereich öffnen"** in den Einstellungen und öffnet ein
+eigenes Modal: links die lesenden Befehle, rechts die schreibenden Aktionen.
+Die Logik steht in `src/web/src/ui/TestPanel.tsx`, der Dialograhmen in
+`src/web/src/ui/TestDialog.tsx`; die einzelnen Routen und Kommandos sind in
+`docs/firmware/API.md` und `docs/firmware/COMMANDS.md` beschrieben.
 
 ## 0. Grundregeln vor jeder Bewegung
 
@@ -69,7 +70,7 @@ exportieren"** klicken und die `.txt`-Datei ablegen.
 | 8 | **Potis 5 s beobachten** | Währenddessen beide Potis drehen. Helligkeit und/oder Feed-Override müssen sich ändern. Bleiben sie konstant: ADC/Pull-Ups prüfen |
 | 9 | **Homing-Werte lesen** | Modus `crash`, Offset plausibel |
 | 10 | **Referenzfahrt vorbereiten → Jetzt homen** | Erst nach Sichtprüfung des Mittelanschlags. Danach θ/ρ und `ThetaOffset` prüfen. Bei Bedarf Offset setzen und erneut homen |
-| 11 | **Achsen-Jog** einzeln | θ ± und ρ ± mit 1 mm/200 mm/min; Richtung und Geräusch prüfen. Nach jedem Schritt `Idle` abwarten |
+| 11 | **Richtungssteuerung** einzeln | ↑ (Y+/ρ zum Rand), ↓ (Y−/ρ zur Mitte), ← (X−/θ−), → (X+/θ+) mit 1 mm/200 mm/min; Richtung und Geräusch prüfen. Stopp sitzt in der Mitte. Nach jedem Schritt `Idle` abwarten |
 | 12 | **Position anfahren / In die Mitte** | θ/ρ im Status stimmen mit der Vorgabe überein |
 | 13 | **Testmuster hochladen → starten** | `/patterns/selbsttest.thr` läuft mit `clear=none`; kleine Spirale sichtbar; Fortschritt bis 100 %; danach wieder `Idle` |
 | 14 | **Testmuster löschen** (optional) | Datei verschwindet aus der Musterliste |
@@ -83,7 +84,8 @@ exportieren"** klicken und die `.txt`-Datei ablegen.
   neu laden, kein weiterer Bewegungsversuch.
 - HTTP 503 / sinkender Heap → Backoff abwarten, keine schnellen Klicks.
 - Potis ohne Wirkung → `analog_controls:` in der Config und die mV-Grenzen
-  prüfen; `gpio.32`/`gpio.33` dürfen keine fremden Pull-Ups haben.
+  prüfen; an gpio.33 (EXP1 Pin 8) und gpio.34 (Z−-Header) dürfen keine fremden
+  Pull-Ups/Treiberstufen anliegen.
 - Crash-Home ohne erkennbaren Anschlag → sofort abbrechen und `max_travel_mm`
   korrigieren.
 

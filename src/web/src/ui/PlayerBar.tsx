@@ -4,18 +4,16 @@
 // Uebernommen: feste Leiste oberhalb der Navigation, Fortschrittsbalken,
 // Mini-Cover, Titel/Playlist-Zeile, Play/Pause und Queue-Knopf.
 // Angepasst: React; arbeitet direkt mit /sand_status und den /sand_*-Routen.
-// Die Leiste bleibt jetzt immer sichtbar (auch ohne laufendes Muster), damit
-// der untere Rand wie bei einem Musikplayer das aktuelle Muster anzeigt.
-// Erweitert (Eigenentwicklung): Shuffle und 3-Stufen-Wiederholung (`ST-026`).
+// Die Leiste bleibt immer sichtbar, ist aber jetzt bewusst auf das Wesentliche
+// reduziert: nur Cover (öffnet den großen Player) und Start/Pause. Shuffle,
+// Skip, Wiederholung und alle Texte stehen im ausgeklappten PlayerModal
+// (`ST-026`, `ST-035`).
 
 import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
 import type { SandStatus } from '../api/types'
-import { useSmoothProgress } from '../hooks/useSmoothProgress'
-import { RepeatIcon, ShuffleIcon } from './PlayerModeIcons'
 import { PatternThumb } from './PatternThumb'
 import { PlayerModal } from './PlayerModal'
-import { playlistLabel, repeatLabel } from './playerModes'
 import { usePlayerModes } from './usePlayerModes'
 
 interface PlayerBarProps {
@@ -29,13 +27,6 @@ function displayName(path: string): string {
   if (!path) return ''
   const name = path.split('/').filter(Boolean).pop() ?? path
   return name.replace(/\.thr$/i, '')
-}
-
-function formatSeconds(total: number): string {
-  if (!Number.isFinite(total) || total < 0) return '0:00'
-  const minutes = Math.floor(total / 60)
-  const seconds = Math.floor(total % 60)
-  return `${minutes}:${seconds.toString().padStart(2, '0')}`
 }
 
 /**
@@ -59,26 +50,13 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
   const [modal, setModal] = useState<'player' | null>(null)
 
   const file = status?.file ?? ''
-  const title = file ? displayName(file) : 'Kein Muster'
+  const title = file ? displayName(file) : ''
   const running = Boolean(status?.running)
   const held = status?.state === 'Hold'
-  const playlist = status?.playlist
-  // Weicher Fortschritt (zwischen den Abfragen hochgerechnet).
-  const progress = useSmoothProgress(status)
-  const elapsed = status?.elapsed ?? 0
-  const total = estimateTotalSeconds(status)
-  const nextName = playlist?.active ? displayName(playlist.next) : ''
+  // Die eingeklappte Leiste zeigt bewusst nur das Cover als Öffner und den
+  // Start/Pause-Knopf. Shuffle, Skip, Wiederholung und alle Texte leben im
+  // ausgeklappten Player (PlayerModal).
   const modes = usePlayerModes(client, status)
-
-  const subtitle = error
-    ? error
-    : !status
-      ? 'Nicht verbunden'
-      : playlist?.active
-        ? `${playlistLabel(playlist.name)} · ${status.progress < 0 ? 'Clear-Muster' : `${Math.round(progress)} %`}`
-        : file
-          ? `${held ? 'Pausiert' : running ? 'Läuft' : 'Bereit'} · ${status.progress < 0 ? 'Clear-Muster' : `${formatSeconds(elapsed)} / ${total > 0 ? formatSeconds(total) : '–:––'}`}`
-          : 'Bereit für ein Muster'
 
   async function act(label: string, action: () => Promise<unknown>) {
     setBusy(label)
@@ -97,11 +75,8 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
     <>
       <div className="player-bar">
         <div className="player-bar__inner">
-          <div className="player-progress" aria-hidden="true">
-            <div className="player-progress__fill" style={{ width: `${progress}%` }} />
-          </div>
-
           <div className="player-body">
+            {/* Nur das Cover bleibt als dezentaler Öffner für den großen Player. */}
             <button
               type="button"
               className="player-cover-button"
@@ -109,46 +84,18 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
               aria-label="Player öffnen"
             >
               {file ? (
-                <PatternThumb client={client} path={file} label={`Muster ${title}`} size={44} />
+                <PatternThumb client={client} path={file} label={`Muster ${title}`} size={40} />
               ) : (
                 <span className="player-cover" aria-hidden="true" />
               )}
-              <span className="player-info">
-                <span className="player-title">{title}</span>
-                <span className={`player-subtitle${error ? ' player-subtitle--error' : ''}`}>{subtitle}</span>
-              </span>
             </button>
 
             <div className="player-actions">
               <button
                 type="button"
-                className="icon-button"
-                aria-label="Zufallsmuster starten"
-                title="Zufall aus allen Mustern"
-                disabled={busy !== null}
-                onClick={() => void act('Zufallsmuster', modes.shuffle)}
-              >
-                <ShuffleIcon />
-              </button>
-
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Nächstes Muster"
-                title={nextName ? `Nächstes: ${nextName}` : 'Kein nächstes Muster'}
-                disabled={busy !== null || !playlist?.active}
-                onClick={() => void act('Nächstes Muster', () => client.skipPlaylist())}
-              >
-                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M16 5h2v14h-2zM6 5v14l9-7-9-7Z" />
-                </svg>
-              </button>
-
-              <button
-                type="button"
-                className="icon-button"
+                className="icon-button player-play"
                 aria-label={held ? 'Weiter' : 'Pause'}
-                title={held ? 'Weiter' : 'Pause'}
+                title={error ?? (held ? 'Weiter' : 'Pause')}
                 disabled={busy !== null || (!running && !held)}
                 onClick={() => void act(held ? 'Weiter' : 'Pause', () => (held ? client.resume() : client.pause()))}
               >
@@ -161,18 +108,6 @@ export function PlayerBar({ client, status, refresh }: PlayerBarProps) {
                     <path d="M7 5h4v14H7zM13 5h4v14h-4z" />
                   </svg>
                 )}
-              </button>
-
-              <button
-                type="button"
-                className={`icon-button${modes.repeat !== 'off' ? ' icon-button--active' : ''}`}
-                aria-label={`Wiederholung: ${repeatLabel(modes.repeat)}`}
-                aria-pressed={modes.repeat !== 'off'}
-                title={`Wiederholung: ${repeatLabel(modes.repeat)}`}
-                disabled={busy !== null}
-                onClick={() => void act('Wiederholung', modes.cycleRepeat)}
-              >
-                <RepeatIcon mode={modes.repeat} />
               </button>
             </div>
           </div>

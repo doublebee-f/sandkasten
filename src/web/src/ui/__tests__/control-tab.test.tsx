@@ -1,6 +1,5 @@
-// Die Sand-Optik gehoert direkt neben die Live-Anzeige: Der Steuerungs-Tab
-// soll die Regler ohne Extra-Modal zeigen. Der Test rendert auf dem Server,
-// damit ein fehlendes Inline-Panel sofort auffaellt.
+// Der Steuerungs-Tab zeigt weiterhin das Live-Sandbett, aber keine Sand-Optik
+// mehr inline: Die Regler liegen jetzt im Dialog in den Einstellungen.
 
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
@@ -61,33 +60,20 @@ function render(): string {
 }
 
 describe('ControlTab', () => {
-  it('zeigt die Sand-Optik als Inline-Panel statt als Modal', () => {
+  it('zeigt das Live-Sandbett, aber kein Inline-Panel der Sand-Optik mehr', () => {
     const html = render()
 
-    expect(html).toContain('sandbed-layout')
-    expect(html).toContain('sandbed-controls')
-    expect(html).toContain('Rillentiefe')
-    expect(html).toContain('Position anzeigen')
-    expect(html).toContain('Hohe Auflösung')
-    expect(html).toContain('aria-expanded="true"')
-    // Das alte Sheet-Modal darf nicht mehr im DOM auftauchen.
-    expect(html).not.toContain('sheet-backdrop')
-    expect(html).not.toContain('aria-modal="true"')
-  })
-
-  it('bietet Presets, Auswahlen und Switches fuer die Sand-Optik an', () => {
-    const html = render()
-
-    expect(html).toContain('sand-presets')
-    expect(html).toContain('Kontrastreich')
-    expect(html).toContain('Sandfarbe')
-    expect(html).toContain('Wall-Profil')
-    expect(html).toContain('Lichtrichtung')
-    expect(html).toContain('Rückfederung')
-    // Alle Bool-Optionen sind iOS-artige Switches mit ARIA-Semantik.
-    expect(html).toContain('role="switch"')
-    expect(html).toContain('toggle__track')
-    expect(html).not.toContain('type="checkbox"')
+    expect(html).toContain('sandbed-card')
+    // Bereitschaftspunkt und θ/ρ gehören in die Anzeige, die Werte stehen
+    // als eigene Reihe hinter dem Sandbett (nicht als Overlay).
+    expect(html).toContain('status-dot')
+    expect(html.indexOf('sandbed-card')).toBeLessThan(html.indexOf('metric-stack'))
+    expect(html).toContain('Status anzeigen')
+    expect(html).toContain('LED-Steuerung öffnen')
+    expect(html).not.toContain('sandbed-layout')
+    expect(html).not.toContain('sandbed-controls')
+    expect(html).not.toContain('Rillentiefe')
+    expect(html).not.toContain('Sand-Optik einblenden')
   })
 
   it('liest die Sand-Optik ueber den gemeinsamen Store', () => {

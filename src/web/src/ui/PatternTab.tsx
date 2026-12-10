@@ -14,7 +14,6 @@
 
 import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
-import type { SandStatus } from '../api/types'
 import { CloseIcon } from './CloseIcon'
 import { PatternIcon, PlaylistIcon } from './HubIcons'
 import { PatternLibrarySheet } from './PatternLibrarySheet'
@@ -24,11 +23,10 @@ import { PlaylistPanel } from './PlaylistPanel'
 
 interface PatternTabProps {
   client: TableClient
-  status: SandStatus | null
   onChanged: () => void
 }
 
-export function PatternTab({ client, status, onChanged }: PatternTabProps) {
+export function PatternTab({ client, onChanged }: PatternTabProps) {
   /** Zaehler: nach jedem Upload/Dialog die Bibliothek neu lesen. */
   const [libraryVersion, setLibraryVersion] = useState(0)
   /** Blaetter: Musterstudio, Muster-Bibliothek und Playlist-Verwaltung. */
@@ -48,14 +46,8 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
   }
 
   return (
-    <section className="tab-panel" aria-labelledby="pattern-title">
+    <section className="tab-panel">
       <div className="panel hub">
-        <div className="panel-heading">
-          <h2 id="pattern-title" className="panel-title">
-            Muster
-          </h2>
-        </div>
-
         <div className="hub-tiles">
           <button type="button" className="hub-tile" onClick={() => setLibraryOpen(true)}>
             <span className="hub-tile__preview" aria-hidden="true">
@@ -145,7 +137,7 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
             <header className="page-modal__head">
               <div>
                 <h2 id="studio-dialog-title">Musterstudio</h2>
-                <p className="page-modal__sub">Formen kombinieren und als .thr speichern.</p>
+                <p className="page-modal__sub">Formen kombinieren und direkt auf die SD-Karte laden.</p>
               </div>
               <button type="button" className="icon-button" aria-label="Musterstudio schließen" onClick={closeStudio}>
                 <CloseIcon />
@@ -154,7 +146,6 @@ export function PatternTab({ client, status, onChanged }: PatternTabProps) {
             <div className="page-modal__body">
               <PatternStudio
                 client={client}
-                status={status}
                 onChanged={onChanged}
                 onUploaded={() => setLibraryVersion((value) => value + 1)}
               />

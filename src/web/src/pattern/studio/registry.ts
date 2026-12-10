@@ -52,6 +52,7 @@ import {
   voronoiInitialState,
   voronoiWeightFunctionNames,
 } from './shapes/voronoi'
+import { MAX_TEXT_LENGTH, textVertices } from './shapes/vectorFont'
 import type { MachineSettings, ShapeState, ShapeType, StudioLayer } from './types'
 
 export interface ShapeControl {
@@ -61,6 +62,10 @@ export interface ShapeControl {
   max?: number
   step?: number
   checkbox?: boolean
+  /** Freies Textfeld (z. B. der Text der Schriftform). */
+  text?: boolean
+  /** Maximale Zeichenzahl eines Textfeldes. */
+  maxLength?: number
   choices?: string[]
   choicesFor?: (shape: ShapeState) => string[]
   minimumFor?: (shape: ShapeState) => number
@@ -116,6 +121,49 @@ export const shapeModels: Record<ShapeType, ShapeModel> = {
             .map((point: Vertex) => ({ x: Number(point.x), y: Number(point.y) }))
         : [],
     }),
+  },
+
+  // Eigenentwicklung (keine Portierung): gleiche Punktliste wie der manuelle
+  // Linienzug, aber die Punkte liegen bereits in Tischkoordinaten. So landet
+  // eine mit Maus/Finger gezogene Linie exakt dort, wo sie gezeichnet wurde.
+  freehand: {
+    label: 'Freihand zeichnen',
+    fixedMachineGeometry: true,
+    initialState: () => ({ points: [] }),
+    getVertices: (layer) => layer.shape.points,
+    normalizeState: (shape) => ({
+      points: Array.isArray(shape.points)
+        ? shape.points
+            .filter(
+              (point: unknown) =>
+                point &&
+                Number.isFinite(Number((point as Vertex).x)) &&
+                Number.isFinite(Number((point as Vertex).y)),
+            )
+            .map((point: Vertex) => ({ x: Number(point.x), y: Number(point.y) }))
+        : [],
+    }),
+  },
+
+  // Eigenentwicklung (keine Portierung): Text wird aus einer kleinen
+  // Single-Stroke-Vektorschrift erzeugt. Die Groesse ist bereits in mm, deshalb
+  // gilt `fixedSize` - der Layer laesst sich verschieben, aber nicht verzerren.
+  text: {
+    label: 'Text schreiben',
+    fixedSize: true,
+    controls: [
+      { key: 'text', label: 'Text', text: true, maxLength: MAX_TEXT_LENGTH },
+      { key: 'textSize', label: 'Schrifthoehe', min: 10, max: 200, step: 1, unit: ' mm' },
+      { key: 'textSpacing', label: 'Zeichenabstand', min: 0, max: 50, step: 0.5, unit: ' mm' },
+    ],
+    initialState: () => ({ text: 'Test', textSize: 60, textSpacing: 5 }),
+    normalizeState: (shape) => ({
+      text: typeof shape.text === 'string' ? shape.text.slice(0, MAX_TEXT_LENGTH) : 'Test',
+      textSize: clamp(Math.round(Number(shape.textSize) || 60), 10, 200),
+      textSpacing: clamp(Number(shape.textSpacing) || 0, 0, 50),
+    }),
+    getVertices: (layer) =>
+      textVertices(layer.shape.text, Number(layer.shape.textSize) || 60, Number(layer.shape.textSpacing) || 0),
   },
 
   polygon: {
@@ -940,4 +988,6 @@ export const shapeTypeOrder: ShapeType[] = [
   'tessellationTwist',
   'v1Engineering',
   'polyline',
+  'freehand',
+  'text',
 ]

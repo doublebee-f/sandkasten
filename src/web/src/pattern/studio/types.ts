@@ -26,6 +26,8 @@ export type ShapeState = Record<string, any>
 
 export type ShapeType =
   | 'polyline'
+  | 'freehand'
+  | 'text'
   | 'polygon'
   | 'star'
   | 'point'

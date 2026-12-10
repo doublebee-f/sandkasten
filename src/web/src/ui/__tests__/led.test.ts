@@ -86,6 +86,13 @@ describe('LED-Optionen', () => {
     expect(normalizeHex('f60')).toBe('#FF6600')
     expect(normalizeHex('quatsch')).toBe('#FFD749')
   })
+
+  it('kennzeichnet die Farbquelle der Effekte', () => {
+    expect(findEffect('off').colorSource).toBe('none')
+    expect(findEffect('static').colorSource).toBe('color')
+    expect(findEffect('gradient').colorSource).toBe('both')
+    expect(findEffect('rainbow').colorSource).toBe('palette')
+  })
 })
 
 describe('LED-Vorschau', () => {
@@ -131,6 +138,17 @@ describe('LED-Vorschau', () => {
     const dunkel = ledColors({ ...base, effect: 'static', brightness: 0 })
     expect(hell[0]).toBe('rgb(255, 176, 96)')
     expect(dunkel[0]).toBe('rgb(0, 0, 0)')
+  })
+
+  it('macht den Helligkeitsregler im Ring sichtbar', () => {
+    // Der grosse Ring nutzt jetzt die eingestellte Helligkeit; nur die
+    // kleinen Listenvorschauen bleiben immer hell.
+    const kanaele = (farbe: string) => farbe.match(/\d+/g)?.map(Number) ?? []
+    const leise = kanaele(ledColors({ ...base, effect: 'static', brightness: 40 })[0])
+    const laut = kanaele(ledColors({ ...base, effect: 'static', brightness: 200 })[0])
+    expect(laut[0]).toBeGreaterThan(leise[0])
+    expect(laut[1]).toBeGreaterThan(leise[1])
+    expect(laut[2]).toBeGreaterThan(leise[2])
   })
 
   it('nutzt bei "Regenbogen" mehrere Farben aus der Palette', () => {
@@ -205,5 +223,29 @@ describe('LED-Editor-Oberflaeche', () => {
     expect(html).not.toContain('led-hook-card')
     expect(html).not.toContain('Antippten zum Ansehen')
     expect(html).not.toContain('led-details__group')
+  })
+
+  /** Editor mit einem anderen Start-Effekt rendern (SSR: Effekte wirken sofort). */
+  function renderWithEffect(effectId: string): string {
+    const withEffect = { ...status, led: { ...status.led, effect: effectId } } as SandStatus
+    return renderToString(
+      createElement(LedEditor, { client, status: withEffect, onClose: () => {}, onChanged: () => {} }),
+    )
+  }
+
+  it('zeigt bei Einfarb-Effekten keinen Paletten-Tab, sondern den Farb-Button', () => {
+    const html = renderWithEffect('static')
+    expect(html).toContain('led-color-button')
+    expect(html).toContain('Farbe wählen')
+    expect(html).toContain('#FFB060')
+    expect(html).not.toContain('>Paletten<')
+    // Das Farb-Modal ist geschlossen, bis der Button angetippt wird.
+    expect(html).not.toContain('type="color"')
+  })
+
+  it('zeigt den Paletten-Tab nur bei Effekten mit Palette', () => {
+    const html = renderWithEffect('rainbow')
+    expect(html).toContain('>Paletten<')
+    expect(html).not.toContain('led-color-button')
   })
 })

@@ -5,7 +5,8 @@
 //   Quelle: original-source/myversion_app_firmware/sandtisch_projekt/_2_Software/_2_Frontend/src/App.svelte
 //   Quelle: original-source/myversion_app_firmware/sandtisch_projekt/_2_Software/_2_Frontend/src/lib/components/BottomNavigation.svelte
 // Uebernommen: mobile max-w-2xl-Buehne, feste Navigation und Player-Leiste,
-// dunkle Zinc-/Sand-Palette. Angepasst: vier Tabs (inkl. Prototyptesting).
+// dunkle Zinc-/Sand-Palette. Angepasst: drei Tabs; das Prototyptesting liegt
+// als Modal hinter einem Button in den Einstellungen.
 // Angepasst: React statt Svelte; unser TableClient und der M1-Funktionsumfang
 // (Spirale, Upload, Start/Stop/Pause, Status, Geschwindigkeit). Die Tabs bleiben
 // eingehangen, damit Formularwerte beim Wechsel nicht verloren gehen.
@@ -22,7 +23,6 @@ import { PatternTab } from './ui/PatternTab'
 import { PlayerBar } from './ui/PlayerBar'
 import { SettingsTab } from './ui/SettingsTab'
 import { StartIntro } from './ui/StartIntro'
-import { TestTab } from './ui/TestTab'
 
 export function App() {
   const [settings, setSettings] = useState<ConnectionSettings>(() => loadSettings())
@@ -46,7 +46,7 @@ export function App() {
       <div className="app-shell">
         <main className="app-content">
           <div className={activeTab === 'patterns' ? undefined : 'is-hidden'}>
-            <PatternTab client={client} status={status} onChanged={refresh} />
+            <PatternTab client={client} onChanged={refresh} />
           </div>
           <div className={activeTab === 'control' ? undefined : 'is-hidden'}>
             <ControlTab
@@ -54,16 +54,6 @@ export function App() {
               status={status}
               error={error}
               lastUpdated={lastUpdated}
-              refresh={refresh}
-            />
-          </div>
-          <div className={activeTab === 'test' ? undefined : 'is-hidden'}>
-            <TestTab
-              client={client}
-              status={status}
-              error={error}
-              baseUrl={baseUrl}
-              mode={settings.mode}
               refresh={refresh}
             />
           </div>

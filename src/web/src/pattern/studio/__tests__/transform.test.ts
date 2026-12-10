@@ -11,6 +11,7 @@ import {
   layerLocalFromWorld,
   moveFromPointer,
   resizeFromPointer,
+  rotatedBoxCorners,
   rotationFromPointer,
   scaleByWheel,
   scaleLayerByWheel,
@@ -53,6 +54,25 @@ describe('layerLocalFromWorld', () => {
     const local = layerLocalFromWorld({ x: 10, y: 5 }, { x: 10, y: 0, rotation: 90 })
     expect(local.x).toBeCloseTo(-5, 10)
     expect(local.y).toBeCloseTo(0, 10)
+  })
+})
+
+describe('rotatedBoxCorners', () => {
+  const box = { left: -10, right: 10, bottom: -5, top: 5 }
+
+  it('laesst den Rahmen ohne Drehung achsenparallel', () => {
+    const corners = rotatedBoxCorners(box, { x: 0, y: 0 }, 0)
+    expect(corners.find((corner) => corner.key === 'nw')).toMatchObject({ x: -10, y: 5, sx: -1, sy: 1 })
+    expect(corners.find((corner) => corner.key === 'se')).toMatchObject({ x: 10, y: -5, sx: 1, sy: -1 })
+  })
+
+  it('dreht die Ecken mit dem Layer, ohne den Rahmen zu vergroessern', () => {
+    const corners = rotatedBoxCorners(box, { x: 0, y: 0 }, 90)
+    const nw = corners.find((corner) => corner.key === 'nw')
+    expect(nw?.x).toBeCloseTo(5, 10)
+    expect(nw?.y).toBeCloseTo(10, 10)
+    // Die Ziehrichtung bleibt im lokalen Layer-System (nord-westlich).
+    expect(nw).toMatchObject({ sx: -1, sy: 1 })
   })
 })
 

@@ -6,8 +6,8 @@
 // Eigenentwicklung ist der Store selbst: Die Werte waren ursprünglich fest im
 // Relief-Renderer verdrahtet. Beim Testen sehr langsamer Musterabschnitte hat
 // sich gezeigt, dass vor allem Wallhoehe und Kugelradius den Eindruck stark
-// beeinflussen. Die Werte liegen deshalb zentral und koennen in der
-// Steuerung ueber Regler und Presets angepasst werden.
+// beeinflussen. Die Werte liegen deshalb zentral und koennen im Dialog in den
+// Einstellungen ueber Regler und Presets angepasst werden.
 //
 // Die Einstellungen bleiben im Browser (localStorage), nicht auf dem ESP32:
 // Sie betreffen nur die Anzeige, nicht die Bewegung des Tisches. Der Store

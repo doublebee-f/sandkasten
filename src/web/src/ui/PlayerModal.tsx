@@ -10,7 +10,8 @@
 // Live-Anzeige bleibt im Steuerungs-Tab. Die Firmware liefert keinen echten
 // Suchlauf und kein "vorheriges" Muster, daher gibt es Stop/Weiter statt eines
 // vorgetaeuschten Zurueckspulens.
-// Erweitert (Eigenentwicklung): Shuffle und Wiederholung wie in der Leiste (`ST-026`).
+// Erweitert (Eigenentwicklung): Shuffle als eigener Toggle und Wiederholung
+// wie in der Leiste, beide gleichzeitig aktivierbar (`ST-026`, `ST-035`).
 
 import { useState } from 'react'
 import type { TableClient } from '../api/TableClient'
@@ -208,11 +209,12 @@ export function PlayerModal({ client, status, refresh, modes, onClose }: PlayerM
             <div className="player-transport">
               <button
                 type="button"
-                className="icon-button icon-button--large"
-                aria-label="Zufallsmuster starten"
-                title="Zufall aus allen Mustern"
+                className={`icon-button icon-button--large${modes.shuffleOn ? ' icon-button--active' : ''}`}
+                aria-label="Zufallswiedergabe"
+                aria-pressed={modes.shuffleOn}
+                title={modes.shuffleOn ? 'Zufall ausschalten' : 'Zufall einschalten'}
                 disabled={busy !== null}
-                onClick={() => void run('Zufallsmuster', modes.shuffle)}
+                onClick={() => void run('Zufall', modes.toggleShuffle)}
               >
                 <ShuffleIcon />
               </button>

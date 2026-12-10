@@ -19,8 +19,11 @@
 //    Tippen uebernimmt die Auswahl sofort; der gewaehlte Wert steht oben.
 //  - Alle Listeneintraege animieren ihre Vorschau (gedrosselt auf ~12 fps).
 //  - Die Feineinstellungen (Zustaende, Kugel) oeffnen ein eigenes Modal.
-//  - Ring und Thumbnails rechnen mit 100 % Helligkeit, damit Effekt und
-//    Palette gut erkennbar bleiben. Der Regler gilt fuer die echten LEDs.
+//  - Thumbnails rechnen weiter mit 100 % Helligkeit, damit Effekte erkennbar
+//    bleiben. Der grosse Ring zeigt jetzt aber die eingestellte Helligkeit,
+//    damit der Regler sichtbar wirkt.
+//  - Effekte ohne Palette blenden den Paletten-Tab aus; die Farben werden in
+//    einem eigenen Modal gewaehlt (25.11.2026).
 
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -47,6 +50,9 @@ type LibraryTab = 'effects' | 'palettes' | 'controls'
 
 const DEFAULT_COLOR = '#FFB060'
 const DEFAULT_COLOR2 = '#0040FF'
+
+/** Häufig gebrauchte Farben als schneller Start im Farb-Modal. */
+const COLOR_PRESETS = ['#FFB060', '#FFD749', '#FF5B42', '#FF4D8D', '#7C5CFF', '#35C2FF', '#33D6A6', '#FFFFFF']
 
 /** Vorschau immer hell, unabhaengig von der eingestellten LED-Helligkeit. */
 const PREVIEW_BRIGHTNESS = 255
@@ -162,7 +168,9 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const [effect, setEffect] = useState(status?.led.effect || 'rainbow')
+  /** Effekt beim Oeffnen; bestimmt auch den sinnvollen Start-Tab. */
+  const initialEffect = status?.led.effect || 'rainbow'
+  const [effect, setEffect] = useState(initialEffect)
   /** Letzter Effekt, der nicht "off" war - fuer den Schalter in der Ringmitte. */
   const [lastEffect, setLastEffect] = useState(status?.led.effect && status.led.effect !== 'off' ? status.led.effect : 'rainbow')
   const [palette, setPalette] = useState('rainbow')
@@ -182,8 +190,15 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
   const [fgBright, setFgBright] = useState(200)
   const [bgBright, setBgBright] = useState(40)
 
-  const [libraryTab, setLibraryTab] = useState<LibraryTab>('effects')
+  // Ein einfarbiger Effekt braucht sofort die Farbe - dort liegt dann der
+  // Auslöser für das eigene Farb-Modal. Paletteneffekte starten bei den Effekten.
+  const [libraryTab, setLibraryTab] = useState<LibraryTab>(() => {
+    const source = findEffect(initialEffect).colorSource
+    return source === 'color' || source === 'color2' || source === 'both' ? 'controls' : 'effects'
+  })
   const [detailsOpen, setDetailsOpen] = useState(false)
+  /** Eigenes Farb-Modal, getrennt von den Feineinstellungen. */
+  const [colorModal, setColorModal] = useState<'color' | 'color2' | null>(null)
 
   // Beim Oeffnen die gespeicherten $LED/...-Werte laden. Waehrend der Laufzeit
   // arbeitet der Editor rein lokal und sendet nur die geaenderten Felder.
@@ -239,15 +254,17 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client])
 
-  // Escape schliesst das Feineinstellungs-Modal, nicht das ganze LED-Modal.
+  // Escape schliesst nur das oberste Teil-Modal, nicht das ganze LED-Modal.
   useEffect(() => {
-    if (!detailsOpen) return
+    if (!detailsOpen && !colorModal) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDetailsOpen(false)
+      if (event.key !== 'Escape') return
+      if (colorModal) setColorModal(null)
+      else setDetailsOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [detailsOpen])
+  }, [detailsOpen, colorModal])
 
   async function push(patch: LedParams, label: string) {
     setBusy(label)
@@ -266,12 +283,25 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
   function chooseEffect(next: string) {
     setEffect(next)
     if (next !== 'off') setLastEffect(next)
+    // Ein einfarbiger Effekt darf keine Palette auswaehlen. Wir springen direkt
+    // zu den Reglern, damit der Farb-Button sofort sichtbar ist.
+    const source = findEffect(next).colorSource
+    if (source === 'color' || source === 'color2' || source === 'both') setLibraryTab('controls')
+    else if (source !== 'palette' && libraryTab === 'palettes') setLibraryTab('effects')
     void push({ effect: next }, 'Effekt')
   }
 
   function choosePalette(next: string) {
     setPalette(next)
     void push({ palette: next }, 'Palette')
+  }
+
+  /** Farbe aus dem eigenen Modal uebernehmen und direkt an die Firmware senden. */
+  function commitColor(kind: 'color' | 'color2', next: string) {
+    const normalized = normalizeHex(next, kind === 'color' ? DEFAULT_COLOR : DEFAULT_COLOR2)
+    if (kind === 'color') setColor(normalized)
+    else setColor2(normalized)
+    void push({ [kind]: normalized.slice(1) }, kind === 'color' ? 'Farbe' : 'Zweitfarbe')
   }
 
   /**
@@ -300,6 +330,8 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
   // Was der Effekt ueberhaupt benutzt - danach richtet sich die Anzeige.
   const usesColor = current.colorSource === 'color' || current.colorSource === 'both'
   const usesColor2 = current.colorSource === 'both'
+  /** Paletten gibt es nur fuer Effekte, die wirklich eine Palette auswerten. */
+  const usesPalette = current.colorSource === 'palette'
 
   const brightnessPercent = Math.round((brightness / 255) * 100)
   const speedPercent = Math.round(((speed - 1) / 254) * 100)
@@ -345,7 +377,7 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
               palette={palette}
               color={color}
               color2={color2}
-              brightness={PREVIEW_BRIGHTNESS}
+              brightness={brightness}
               speed={speed}
               intensity={intensity}
               count={24}
@@ -386,15 +418,17 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
               >
                 Effekte
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={libraryTab === 'palettes'}
-                className={`led-library__tab${libraryTab === 'palettes' ? ' is-active' : ''}`}
-                onClick={() => setLibraryTab('palettes')}
-              >
-                Paletten
-              </button>
+              {usesPalette && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={libraryTab === 'palettes'}
+                  className={`led-library__tab${libraryTab === 'palettes' ? ' is-active' : ''}`}
+                  onClick={() => setLibraryTab('palettes')}
+                >
+                  Paletten
+                </button>
+              )}
               <button
                 type="button"
                 role="tab"
@@ -454,41 +488,37 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
 
                     <div className="led-grid">
                       {usesColor && (
-                        <label className="field">
-                          <span>Farbe</span>
-                          <span className="color-field">
-                            <input
-                              type="color"
-                              value={color}
-                              aria-label="LED-Farbe"
-                              onChange={(event) => {
-                                const next = normalizeHex(event.target.value, DEFAULT_COLOR)
-                                setColor(next)
-                                void push({ color: next.slice(1) }, 'Farbe')
-                              }}
-                            />
+                        <button
+                          type="button"
+                          className="led-color-button"
+                          aria-label="Farbe wählen"
+                          disabled={busy !== null}
+                          onClick={() => setColorModal('color')}
+                        >
+                          <span className="led-color-button__swatch" style={{ backgroundColor: color }} aria-hidden="true" />
+                          <span className="led-color-button__text">
+                            <strong>Farbe</strong>
                             <code>{color.toUpperCase()}</code>
                           </span>
-                        </label>
+                          <span aria-hidden="true">›</span>
+                        </button>
                       )}
 
                       {usesColor2 && (
-                        <label className="field">
-                          <span>Zweitfarbe</span>
-                          <span className="color-field">
-                            <input
-                              type="color"
-                              value={color2}
-                              aria-label="LED-Zweitfarbe"
-                              onChange={(event) => {
-                                const next = normalizeHex(event.target.value, DEFAULT_COLOR2)
-                                setColor2(next)
-                                void push({ color2: next.slice(1) }, 'Zweitfarbe')
-                              }}
-                            />
+                        <button
+                          type="button"
+                          className="led-color-button"
+                          aria-label="Zweitfarbe wählen"
+                          disabled={busy !== null}
+                          onClick={() => setColorModal('color2')}
+                        >
+                          <span className="led-color-button__swatch" style={{ backgroundColor: color2 }} aria-hidden="true" />
+                          <span className="led-color-button__text">
+                            <strong>Zweitfarbe</strong>
                             <code>{color2.toUpperCase()}</code>
                           </span>
-                        </label>
+                          <span aria-hidden="true">›</span>
+                        </button>
                       )}
                     </div>
                   </>
@@ -687,6 +717,72 @@ export function LedEditor({ client, status, onClose, onChanged }: LedEditorProps
                     onCommit={() => void push({ bgbright: bgBright }, 'Hintergrund-Helligkeit')}
                   />
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Eigenes Farb-Modal für einfarbige Effekte. Es liegt über dem Editor,
+          aber unter den Feineinstellungen. */}
+      {colorModal && (
+        <div
+          className="modal-backdrop modal-backdrop--nested"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setColorModal(null)
+          }}
+        >
+          <div className="modal led-color-modal" role="dialog" aria-modal="true" aria-labelledby="led-color-title">
+            <div className="modal__head">
+              <h2 className="modal__title" id="led-color-title">
+                {colorModal === 'color' ? 'Farbe wählen' : 'Zweitfarbe wählen'}
+              </h2>
+              <button type="button" className="icon-button" aria-label="Farbauswahl schließen" onClick={() => setColorModal(null)}>
+                <CloseIcon />
+              </button>
+            </div>
+
+            <div className="modal__body">
+              <div className="led-current-card led-color-modal__preview">
+                <LedRing
+                  effect={effect}
+                  palette={palette}
+                  color={color}
+                  color2={color2}
+                  brightness={brightness}
+                  speed={speed}
+                  intensity={intensity}
+                  count={18}
+                  refreshMs={120}
+                />
+              </div>
+
+              <label className="field">
+                <span>{colorModal === 'color' ? 'Farbe' : 'Zweitfarbe'}</span>
+                <span className="color-field color-field--large">
+                  <input
+                    type="color"
+                    value={colorModal === 'color' ? color : color2}
+                    aria-label={colorModal === 'color' ? 'LED-Farbe' : 'LED-Zweitfarbe'}
+                    onChange={(event) => commitColor(colorModal, event.target.value)}
+                  />
+                  <code>{(colorModal === 'color' ? color : color2).toUpperCase()}</code>
+                </span>
+              </label>
+
+              <div className="led-color-presets" aria-label="Vorgeschlagene Farben">
+                {COLOR_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className="led-color-presets__item"
+                    style={{ backgroundColor: preset }}
+                    aria-label={`Farbe ${preset} übernehmen`}
+                    title={preset}
+                    onClick={() => commitColor(colorModal, preset)}
+                  />
+                ))}
               </div>
             </div>
           </div>

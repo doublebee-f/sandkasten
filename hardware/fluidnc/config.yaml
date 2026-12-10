@@ -23,9 +23,11 @@
 #     Dune-Weaver-Referenz und NICHT für unsere Mechanik kalibriert.
 #   * Endschalter-Pins (gpio.36/35) und Homing-Verfahren sind VORLÄUFIG aus der
 #     V2.1-Referenz übernommen — die Homing-Entscheidung ist noch offen.
-#   * Die Potis (gpio.32/33) sind über `analog_controls:` aktiv. Die mV-Grenzen
-#     sind Startwerte (0/3100 mV) und müssen nach dem Aufbau kalibriert werden.
-#     Vor dem Test Pull-Ups/Treiberstufe an gpio.32/33 prüfen.
+#   * Die Potis sind über `analog_controls:` aktiv: Poti 1 (LED-Helligkeit) =
+#     gpio.33 (EXP1 Pin 8, direkter ADC-Eingang), Poti 2 (Feedrate-Override) =
+#     gpio.34 (Z−-Header). Die mV-Grenzen sind Startwerte (0/3100 mV) und müssen
+#     nach dem Aufbau kalibriert werden; gpio.34 läuft über die 5-V-Eingangs-
+#     konditionierung des Endstop-Headers (erreicht daher nicht die vollen 3,3 V).
 #   * "board:" ist in diesem Firmware-Fork nur ein Anzeige-Label (wird beim Boot
 #     geloggt). Die Pins werden ausschließlich hier explizit konfiguriert.
 #
@@ -226,13 +228,13 @@ axes:
 # Steuer-/Hilfssignale
 # -----------------------------------------------------------------------------
 # WICHTIG: In der V2.1-Referenz liegt macro0_pin auf gpio.33 — bei uns ist
-# gpio.33 aber Poti 2 (Feedrate-Override). Deshalb ALLE Steuerpins auf NO_PIN.
+# gpio.33 aber Poti 1 (LED-Helligkeit). Deshalb ALLE Steuerpins auf NO_PIN.
 control:
   safety_door_pin: NO_PIN
   reset_pin: NO_PIN
   feed_hold_pin: NO_PIN
   cycle_start_pin: NO_PIN
-  # gpio.33 ist für Poti 2 reserviert
+  # gpio.33 ist für Poti 1 (LED-Helligkeit) reserviert
   macro0_pin: NO_PIN
   macro1_pin: NO_PIN
   macro2_pin: NO_PIN
@@ -278,14 +280,15 @@ parking:
 # Benutzer-Ein-/Ausgänge
 # -----------------------------------------------------------------------------
 # Potis (ADC1, WLAN-sicher):
-#   Poti 1 = gpio.32 -> LED-Helligkeit
-#   Poti 2 = gpio.33 -> Feedrate-Override
+#   Poti 1 = gpio.33 -> LED-Helligkeit      (EXP1 Pin 8, LCD_RS, direkter Eingang)
+#   Poti 2 = gpio.34 -> Feedrate-Override   (Z−-Header Pin "S", nur Eingang)
 # Diese Pins laufen NICHT über user_inputs, sondern über die eigene Sektion
 # `analog_controls:` (AnalogControls, ADC-Erweiterung in C++). Die mV-Grenzen
 # unten sind Startwerte: ADC mit 11 dB misst bis ca. 3100 mV. Nach dem Aufbau
 # Schleifer auf Minimum/Maximum drehen und die *_min_mv/*_max_mv anpassen.
-# Zusätzlich prüfen: gpio.32 (TTL-Treiberstufe) und gpio.33 (Makro-Pull-Up)
-# müssen für eine saubere Messung frei von störenden Pull-Ups sein.
+# gpio.34 hängt am 5-V-Endstop-Eingang des Boards (Spannungsteiler/RC) und
+# erreicht daher nicht die vollen 3,3 V — feed_max_mv deshalb nachmessen.
+# gpio.32 wird bewusst NICHT verwendet: das ist am V2.1 der Laser-TTL-Ausgang.
 user_outputs:
   analog0_pin: NO_PIN
   analog1_pin: NO_PIN
@@ -304,9 +307,9 @@ user_outputs:
   digital6_pin: NO_PIN
   digital7_pin: NO_PIN
 user_inputs:
-  # TODO: gpio.32 (Poti 1, LED-Helligkeit) — erst mit ADC-Unterstützung
+  # TODO: gpio.33 (Poti 1, LED-Helligkeit) — erst mit ADC-Unterstützung
   analog0_pin: NO_PIN
-  # TODO: gpio.33 (Poti 2, Feedrate-Override) — erst mit ADC-Unterstützung
+  # TODO: gpio.34 (Poti 2, Feedrate-Override) — erst mit ADC-Unterstützung
   analog1_pin: NO_PIN
   analog2_pin: NO_PIN
   analog3_pin: NO_PIN
@@ -322,8 +325,8 @@ user_inputs:
 # -----------------------------------------------------------------------------
 # Potis (ADC) — unsere C++-Erweiterung
 # -----------------------------------------------------------------------------
-# Poti 1 (gpio.32) -> LED-Helligkeit 0..255
-# Poti 2 (gpio.33) -> Feedrate-Override FeedOverride::Min..Max (10..200 %)
+# Poti 1 (gpio.33) -> LED-Helligkeit 0..255
+# Poti 2 (gpio.34) -> Feedrate-Override FeedOverride::Min..Max (10..200 %)
 #
 # Hinweis: Solange ein Pin konfiguriert ist, hat das Poti Vorrang. Die Werte
 # werden zyklisch neu gesetzt; $LED/Brightness bzw. WebUI-/GCode-Overrides
@@ -333,13 +336,17 @@ user_inputs:
 # je nach Poti/Spannungsteiler ggf. nachkalibrieren:
 #   * Schleifer auf Minimum drehen -> Wert fuer *_min_mv eintragen
 #   * Schleifer auf Maximum drehen -> Wert fuer *_max_mv eintragen
+# Bei gpio.34 liegt ein Spannungsteiler/RC des Endstop-Eingangs davor: kommt der
+# Feedrate-Override oben nicht an 200 %, feed_max_mv auf den gemessenen
+# Maximalwert (z. B. 2000) senken. Wandert die Drehrichtung verkehrt herum,
+# das jeweilige *_invert auf true setzen.
 analog_controls:
-  brightness_pin: gpio.32
+  brightness_pin: gpio.33
   brightness_min_mv: 0
   brightness_max_mv: 3100
   # true, wenn der Poti verkehrt herum wirkt
   brightness_invert: false
-  feed_pin: gpio.33
+  feed_pin: gpio.34
   feed_min_mv: 0
   feed_max_mv: 3100
   feed_invert: false

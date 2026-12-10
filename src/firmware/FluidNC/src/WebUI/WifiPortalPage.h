@@ -4,6 +4,11 @@
 // /wifi_save and /wifi_standalone; SSIDs and failure reasons are injected via
 // textContent only, never innerHTML, so hostile SSID names can't script the
 // page.
+//
+// Quelle: original-source/dune-weaver-firmware/FluidNC/src/WebUI/WifiPortalPage.h
+// (Repository dune-weaver-firmware). Original: gleicher Pfad. Änderung
+// (25.11.2026): Nach dem Wechsel in den Standalone-AP direkt unsere Web-App
+// unter /app/ öffnen und nicht mehr die nicht vorhandene Dune-Weaver-App nennen.
 
 #pragma once
 
@@ -11,7 +16,7 @@ namespace WebUI {
     const char PAGE_WIFI_PORTAL[] = R"HTML(<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dune Weaver Setup</title>
+<title>Sandtisch Setup</title>
 <style>
 :root{color-scheme:dark}
 body{font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:#141210;color:#eee8dd;margin:0;display:flex;justify-content:center}
@@ -38,7 +43,7 @@ label input{width:auto;margin-right:6px}
 </style></head><body><div class="card">
 
 <div id="v-choose" class="view on">
- <h1>Dune Weaver</h1>
+ <h1>Sandtisch</h1>
  <p class="sub">How do you want to use your table?</p>
  <div id="fail" class="fail"></div>
  <button class="btn" onclick="show('wifi')"><b>Connect to home Wi-Fi</b><span>The table joins your network and the app controls it from anywhere in the house. 2.4&nbsp;GHz networks only.</span></button>
@@ -61,13 +66,13 @@ label input{width:auto;margin-right:6px}
  <h1>Connecting&hellip;</h1>
  <div class="spin"></div>
  <p>The table is restarting and joining <b id="sv"></b>. This hotspot will shut down in a few seconds.</p>
- <p>Rejoin your home Wi-Fi and open the Dune Weaver app.</p>
+ <p>Rejoin your home Wi-Fi and open the Sandtisch web app at <b>http://sandtisch.local/app/</b>.</p>
  <p class="dim">If the <span id="apname1">DuneWeaver</span> hotspot comes back in about a minute, the join failed &mdash; reconnect to it to see why and try again.</p>
 </div>
 
 <div id="v-standalone" class="view">
  <h1>Hotspot mode is on</h1>
- <p>You can close this window. Keep your phone on the <b id="apname2">DuneWeaver</b> network and open the Dune Weaver app to control your table.</p>
+ <p>You can close this window. Keep your phone on the <b id="apname2">DuneWeaver</b> network — the Sandtisch web app opens automatically. If not: <a class="back" href="/app/">Open app</a>.</p>
  <p class="dim">To switch to home Wi-Fi later, open <b>http://192.168.0.1</b> while connected to the hotspot.</p>
 </div>
 
@@ -138,7 +143,7 @@ function postSave(s,p){
 function standalone(){
  fetch('/wifi_standalone',{method:'POST'}).then(function(r){return r.json()}).then(function(j){
   if(j.status=='busy'){$('stanote').textContent='Waiting for the table to stop moving…';setTimeout(standalone,2000);return}
-  if(j.status=='ok')show('standalone');else alert(j.message||'Failed')
+  if(j.status=='ok')location.href='/app/';else alert(j.message||'Failed')
  }).catch(function(){show('standalone')/* STA case reboots mid-reply */});
 }
 </script>
